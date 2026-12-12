@@ -1,0 +1,17 @@
+{
+  "name": "SI-MONA Polteknaker — Sistem Monitoring Anggaran",
+  "short_name": "SI-MONA",
+  "description": "Monitoring pagu, realisasi SAKTI, sisa anggaran, dan arsip SPJ Politeknik Ketenagakerjaan.",
+  "start_url": "./index.html#/beranda",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#EEF3F9",
+  "theme_color": "#0B2E59",
+  "lang": "id",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

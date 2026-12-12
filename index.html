@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SI-MONA Polteknaker — Sistem Monitoring Anggaran</title>
+  <meta name="description" content="SI-MONA: Sistem Monitoring Anggaran Politeknik Ketenagakerjaan — pagu, realisasi SAKTI, sisa anggaran, dan arsip SPJ per bidang.">
+  <meta name="theme-color" content="#0B2E59">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SI-MONA">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="./css/style.css?v=2.0.0">
+  <script>try{var t=localStorage.getItem('simona_tema');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+</head>
+<body>
+  <div id="muat" aria-hidden="true"></div>
+  <a class="sr" href="#isi">Lewati ke konten</a>
+
+  <!-- ================= LAYAR MASUK ================= -->
+  <div id="layarMasuk" class="login hidden">
+    <section class="login-art">
+      <div class="in">
+        <div class="logo-box"><i class="bi bi-bar-chart-line-fill"></i></div>
+        <h1>SI-MONA Polteknaker</h1>
+        <p class="sub">Sistem Monitoring Anggaran Politeknik Ketenagakerjaan</p>
+        <ul>
+          <li><i class="bi bi-check-circle"></i>Konsolidasi data SAKTI GLP039</li>
+          <li><i class="bi bi-check-circle"></i>Arsip digital dokumen SPJ terpusat</li>
+          <li><i class="bi bi-check-circle"></i>Pemantauan deviasi RPD &amp; serapan per bidang</li>
+        </ul>
+      </div>
+    </section>
+    <section class="login-form">
+      <form class="login-card" id="fMasuk" novalidate>
+        <h2>Masuk</h2>
+        <p class="lead">Silakan masuk menggunakan akun resmi Polteknaker Anda.</p>
+        <div class="fld"><label class="lbl" for="lgEmail">Email</label><div class="ico-inp"><i class="bi bi-envelope"></i><input class="inp" id="lgEmail" type="email" autocomplete="username" placeholder="nama@polteknaker.ac.id" required></div></div>
+        <div class="fld"><label class="lbl" for="lgSandi">Sandi</label><div class="ico-inp"><i class="bi bi-lock"></i><input class="inp" id="lgSandi" type="password" autocomplete="current-password" placeholder="Masukkan sandi" required><button type="button" class="eye" id="lgEye" aria-label="Tampilkan sandi"><i class="bi bi-eye"></i></button></div></div>
+        <div class="err" id="lgErr" role="alert" style="margin:-4px 0 10px"></div>
+        <button class="btn btn-p btn-lg" id="lgBtn" type="submit">Masuk <i class="bi bi-box-arrow-in-right"></i></button>
+        <div class="demo-box hidden" id="demoBox"><b><i class="bi bi-play-circle"></i> Mode demo</b> — data contoh TA 2026 (SAKTI Juni). Masuk sebagai:<br>
+          <button type="button" class="btn btn-sm" data-demo="admin@demo.polteknaker.id">Super Admin</button><button type="button" class="btn btn-sm" data-demo="akademik@demo.polteknaker.id">Operator Bidang I</button><button type="button" class="btn btn-sm" data-demo="direktur@demo.polteknaker.id">Pimpinan</button>
+          <div class="hint" style="margin-top:6px">Sandi semua akun demo: <code>demo12345</code>. Data hanya tersimpan di browser ini. <a href="#" id="demoReset">Atur ulang data demo</a></div></div>
+        <div class="foot">Politeknik Ketenagakerjaan · Kementerian Ketenagakerjaan RI</div>
+      </form>
+    </section>
+  </div>
+
+  <!-- ================= APLIKASI ================= -->
+  <div id="app" class="app hidden">
+    <aside class="side" aria-label="Menu utama">
+      <div class="brand"><span class="lg"><i class="bi bi-bank2"></i></span><span style="min-width:0"><b>SI-MONA</b><small id="brandSub">Monitoring Realisasi</small></span></div>
+      <nav class="nav" id="nav"></nav>
+      <div class="side-foot"><button class="btn hidden" id="btnPasang" type="button" style="margin-bottom:8px"><i class="bi bi-download"></i> Pasang aplikasi</button><button class="btn" id="btnTema" type="button" data-act="tema"><i class="bi bi-moon-stars"></i> Mode gelap</button><div class="ver" id="verApp"></div></div>
+    </aside>
+    <div class="backdrop" data-act="backdrop"></div>
+    <div class="main">
+      <header class="top">
+        <button class="btn btn-ic burger" type="button" data-act="burger" aria-label="Buka menu"><i class="bi bi-list" style="font-size:20px"></i></button>
+        <div class="ttl"><h1 id="pgTitle">Beranda</h1><small id="pgSub"></small></div>
+        <div class="act">
+          <span class="chip ta" id="chipTa"></span>
+          <span class="chip sakti" id="chipSakti"></span>
+          <button class="btn refresh" type="button" data-act="refresh" title="Muat ulang data dari server"><i class="bi bi-arrow-clockwise"></i><span>Refresh</span></button>
+          <a class="btn db-link hidden" id="dbLink" target="_blank" rel="noopener" title="Buka spreadsheet database"><i class="bi bi-database"></i><span>Database</span></a>
+          <button class="userbtn" type="button" data-act="user" aria-haspopup="menu"><span class="av" id="userAv">SA</span><span class="nm" id="userNm"></span></button>
+        </div>
+      </header>
+      <main class="isi" id="isi" tabindex="-1"></main>
+      <footer class="footband">DATA TERPADU · KEPUTUSAN TEPAT · SERAPAN OPTIMAL — POLITEKNIK KETENAGAKERJAAN</footer>
+    </div>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+  <div class="offline hidden" id="offline"><i class="bi bi-wifi-off"></i> Koneksi terputus — data yang tampil dari cache.</div>
+
+  <script src="./js/config.js?v=2.0.0"></script>
+  <script src="./js/charts.js?v=2.0.0" defer></script>
+  <script src="./js/parser.js?v=2.0.0" defer></script>
+  <script src="./js/app.js?v=2.0.0" defer></script>
+  <script>document.addEventListener('click',function(e){if(e.target.id==='demoReset'){e.preventDefault();try{localStorage.removeItem('simona_demo_v2');localStorage.removeItem('simona_token');localStorage.removeItem('simona_me');sessionStorage.clear();}catch(x){}location.reload();}});</script>
+</body>
+</html>
