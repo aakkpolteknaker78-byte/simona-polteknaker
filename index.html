@@ -8,8 +8,9 @@
   <meta name="theme-color" content="#0B2E59">
   <meta name="robots" content="noindex">
   <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SI-MONA">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,20 +28,10 @@
 
   <!-- ================= LAYAR MASUK ================= -->
   <div id="layarMasuk" class="login hidden">
-    <section class="login-art">
-      <div class="in">
-        <div class="logo-box"><i class="bi bi-bar-chart-line-fill"></i></div>
-        <h1>SI-MONA Polteknaker</h1>
-        <p class="sub">Sistem Monitoring Anggaran Politeknik Ketenagakerjaan</p>
-        <ul>
-          <li><i class="bi bi-check-circle"></i>Konsolidasi data SAKTI GLP039</li>
-          <li><i class="bi bi-check-circle"></i>Arsip digital dokumen SPJ terpusat</li>
-          <li><i class="bi bi-check-circle"></i>Pemantauan deviasi RPD &amp; serapan per bidang</li>
-        </ul>
-      </div>
-    </section>
+    <section class="login-art" role="img" aria-label="Gedung Politeknik Ketenagakerjaan"></section>
     <section class="login-form">
       <form class="login-card" id="fMasuk" novalidate>
+        <div class="login-logo"><img class="lg-terang" src="./img/logo-terang.png" alt="Logo Politeknik Ketenagakerjaan" width="76" height="76"><img class="lg-gelap" src="./img/logo-gelap.png" alt="" width="76" height="76"><div><b>SI-MONA Polteknaker</b><small>Sistem Monitoring Anggaran</small></div></div>
         <h2>Masuk</h2>
         <p class="lead">Silakan masuk menggunakan akun resmi Polteknaker Anda.</p>
         <div class="fld"><label class="lbl" for="lgEmail">Email</label><div class="ico-inp"><i class="bi bi-envelope"></i><input class="inp" id="lgEmail" type="email" autocomplete="username" placeholder="nama@polteknaker.ac.id" required></div></div>
@@ -58,7 +49,7 @@
   <!-- ================= APLIKASI ================= -->
   <div id="app" class="app hidden">
     <aside class="side" aria-label="Menu utama">
-      <div class="brand"><span class="lg"><i class="bi bi-bank2"></i></span><span style="min-width:0"><b>SI-MONA</b><small id="brandSub">Monitoring Realisasi</small></span></div>
+      <div class="brand"><span class="lg"><img src="./img/logo-gelap.png" alt="Logo Polteknaker" width="40" height="40"></span><span style="min-width:0"><b>SI-MONA</b><small id="brandSub">Monitoring Realisasi</small></span></div>
       <nav class="nav" id="nav"></nav>
       <div class="side-foot"><button class="btn hidden" id="btnPasang" type="button" style="margin-bottom:8px"><i class="bi bi-download"></i> Pasang aplikasi</button><button class="btn" id="btnTema" type="button" data-act="tema"><i class="bi bi-moon-stars"></i> Mode gelap</button><div class="ver" id="verApp"></div></div>
     </aside>
