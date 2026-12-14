@@ -1,7 +1,7 @@
 /* SI-MONA — Service Worker. Aset statis: cache dulu + segarkan di latar. Navigasi: jaringan dulu, cadangan offline.
    Permintaan ke Google Apps Script (API) TIDAK PERNAH di-cache. Naikkan VERSI setiap rilis. */
-var VERSI = 'simona-v2.1.1';
-var ASET = ['./', './index.html', './css/style.css?v=2.1.1', './js/config.js?v=2.1.1', './js/charts.js?v=2.1.1', './js/parser.js?v=2.1.1', './js/app.js?v=2.1.1', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-32.png', './img/gedung.jpg', './img/logo-terang.png', './img/logo-gelap.png'];
+var VERSI = 'simona-v2.1.2';
+var ASET = ['./', './index.html', './css/style.css?v=2.1.2', './js/config.js?v=2.1.2', './js/charts.js?v=2.1.2', './js/parser.js?v=2.1.2', './js/app.js?v=2.1.2', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-32.png', './img/gedung.jpg', './img/logo-terang.png', './img/logo-gelap.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSI).then(function (c) { return c.addAll(ASET); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== VERSI; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener('fetch', function (e) {

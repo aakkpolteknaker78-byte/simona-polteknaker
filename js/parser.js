@@ -12,7 +12,7 @@ var SimonaParser = (function () {
 
   /* Laporan SAKTI GLP039 — Ketersediaan Dana Detail. Mengembalikan baris per akun. */
   function parseSakti(rows) {
-    var ta = null, bulan = null, total = null, akun = [], detil = [], akunAkhir = null, mulai = 14, level = '';
+    var ta = null, bulan = null, total = null, akun = [], detil = [], akunAkhir = null, mulai = 14, level = '', subBaris = [];
     var c = { kro: '', kroNama: '', ro: '', roNama: '', komp: '', kompNama: '', sub: '', subNama: '' };
     rows.forEach(function (r) {
       if (!r) return;
@@ -41,14 +41,16 @@ var SimonaParser = (function () {
       if (lv === 'kro') { c.kro = code; c.kroNama = ur; }
       else if (lv === 'ro') { c.ro = code; c.roNama = ur; }
       else if (lv === 'komponen') { c.komp = code; c.kompNama = ur; }
-      else if (lv === 'sub') { c.sub = code; c.subNama = ur; }
+      else if (lv === 'sub') { c.sub = code; c.subNama = ur; subBaris.push({ kro: c.kro, kro_nama: c.kroNama, ro: c.ro, ro_nama: c.roNama, komp: c.komp, komp_nama: c.kompNama, sub: c.sub, sub_nama: c.subNama, sub_key: c.ro + '.' + c.sub, akun: '', akun_nama: '(rincian akun tidak tersedia di file)', pagu: nums[0], lock: nums[1], lalu: nums[2], ini: nums[3], sd: nums[4], sisa: nums[6] }); }
       else if (lv === 'akun') akun.push({ kro: c.kro, kro_nama: c.kroNama, ro: c.ro, ro_nama: c.roNama, komp: c.komp, komp_nama: c.kompNama, sub: c.sub, sub_nama: c.subNama, sub_key: c.ro + '.' + c.sub, akun: code, akun_nama: ur, pagu: nums[0], lock: nums[1], lalu: nums[2], ini: nums[3], sd: nums[4], sisa: nums[6] }); akunAkhir = akun[akun.length - 1];
     });
+    // File yang diunduh hanya sampai Sub Komponen: pakai baris sub komponen sebagai satu baris tanpa akun.
+    var tanpaAkun = !akun.length;
+    if (tanpaAkun) akun = subBaris;
     function sum(k) { return akun.reduce(function (a, x) { return a + (x[k] || 0); }, 0); }
     var cek = { pagu: sum('pagu'), sd: sum('sd'), ini: sum('ini'), lalu: sum('lalu'), sisa: sum('sisa') };
     var cocok = !!total && Math.abs(cek.pagu - total.pagu) < 1 && Math.abs(cek.sd - total.sd) < 1 && Math.abs(cek.ini - total.ini) < 1;
-    var tanpaAkun = !akun.length || (level && !/Akun/i.test(level));
-    return { ta: ta, bulan: bulan, total: total, cek: cek, cocok: cocok, akun: akun, detil: detil, level: level, tanpaAkun: tanpaAkun };
+        return { ta: ta, bulan: bulan, total: total, cek: cek, cocok: cocok, akun: akun, detil: detil, level: level, tanpaAkun: tanpaAkun };
   }
 
   /* File historis internal: sheet "Bidang I/II/III" — realisasi per bulan per sub komponen + pemetaan bidang. */
