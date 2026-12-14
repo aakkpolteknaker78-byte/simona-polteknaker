@@ -12,27 +12,30 @@ var SimonaParser = (function () {
 
   /* Laporan SAKTI GLP039 — Ketersediaan Dana Detail. Mengembalikan baris per akun. */
   function parseSakti(rows) {
-    var ta = null, bulan = null, total = null, akun = [], detil = [], akunAkhir = null;
+    var ta = null, bulan = null, total = null, akun = [], detil = [], akunAkhir = null, mulai = 14, level = '';
     var c = { kro: '', kroNama: '', ro: '', roNama: '', komp: '', kompNama: '', sub: '', subNama: '' };
     rows.forEach(function (r) {
       if (!r) return;
       var cells = r.map(clean), joined = cells.join(' '), m;
       if (!ta && /KETERSEDIAAN DANA/i.test(joined) && (m = joined.match(/TA\s+(\d{4})/i))) ta = +m[1];
       if (!bulan && (m = joined.match(/Periode\s+([A-Za-z]+)\s+(\d{4})/i)) && BULAN.indexOf(m[1].toLowerCase()) >= 0) { bulan = BULAN.indexOf(m[1].toLowerCase()) + 1; ta = ta || +m[2]; }
-      var nums = []; for (var i = 14; i < r.length; i++) { var n = num(r[i]); if (n !== null) nums.push(n); }
+      // Posisi kolom angka berbeda antar unduhan SAKTI: ambil dari judul "Pagu Revisi" (nilai ada 1 kolom di kirinya)
+      var ip = cells.findIndex(function (x) { return /^Pagu Revisi$/i.test(x); }); if (ip > 0) mulai = ip - 1;
+      if (!level && /^Per Program/i.test(cells[0] || '')) level = cells[0];
+      var nums = []; for (var i = mulai; i < r.length; i++) { var n = num(r[i]); if (n !== null) nums.push(n); }
       if (/JUMLAH SELURUHNYA/i.test(joined) && nums.length >= 7) { total = { pagu: nums[0], lock: nums[1], lalu: nums[2], ini: nums[3], sd: nums[4], sisa: nums[6] }; return; }
       var code = null, ci = -1;
-      for (var j = 0; j < Math.min(r.length, 14); j++) if (cells[j] && levelOf(cells[j])) { code = cells[j]; ci = j; break; }
+      for (var j = 0; j < Math.min(r.length, mulai); j++) if (cells[j] && levelOf(cells[j])) { code = cells[j]; ci = j; break; }
       if (!code && nums.length >= 7 && akunAkhir) {
         // Baris rincian (detil) di bawah akun, mis. "000587. Sertifikasi Perpanjangan Asesor Kompetensi"
-        for (var d = 0; d < Math.min(r.length, 14); d++) {
+        for (var d = 0; d < Math.min(r.length, mulai); d++) {
           var md = cells[d] && cells[d].match(/^(\d{6})\.\s*(.+)$/);
           if (md) { detil.push({ sub_key: akunAkhir.sub_key, akun: akunAkhir.akun, kode: md[1], uraian: md[2], pagu: nums[0], lalu: nums[2], ini: nums[3], sd: nums[4], sisa: nums[6] }); break; }
         }
         return;
       }
       if (!code || nums.length < 7) return;
-      var ur = ''; for (var k = ci + 1; k < Math.min(r.length, 14); k++) if (cells[k] && typeof r[k] === 'string') { ur = cells[k]; break; }
+      var ur = ''; for (var k = ci + 1; k < Math.min(r.length, mulai); k++) if (cells[k] && typeof r[k] === 'string') { ur = cells[k]; break; }
       var lv = levelOf(code);
       akunAkhir = null;
       if (lv === 'kro') { c.kro = code; c.kroNama = ur; }
@@ -44,7 +47,8 @@ var SimonaParser = (function () {
     function sum(k) { return akun.reduce(function (a, x) { return a + (x[k] || 0); }, 0); }
     var cek = { pagu: sum('pagu'), sd: sum('sd'), ini: sum('ini'), lalu: sum('lalu'), sisa: sum('sisa') };
     var cocok = !!total && Math.abs(cek.pagu - total.pagu) < 1 && Math.abs(cek.sd - total.sd) < 1 && Math.abs(cek.ini - total.ini) < 1;
-    return { ta: ta, bulan: bulan, total: total, cek: cek, cocok: cocok, akun: akun, detil: detil };
+    var tanpaAkun = !akun.length || (level && !/Akun/i.test(level));
+    return { ta: ta, bulan: bulan, total: total, cek: cek, cocok: cocok, akun: akun, detil: detil, level: level, tanpaAkun: tanpaAkun };
   }
 
   /* File historis internal: sheet "Bidang I/II/III" — realisasi per bulan per sub komponen + pemetaan bidang. */
