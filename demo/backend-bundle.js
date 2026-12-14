@@ -8,7 +8,7 @@ var SpreadsheetApp = G.SpreadsheetApp; var CacheService = G.CacheService; var Pr
  * Konstanta aplikasi: skema tabel, peran, bidang, jenis dokumen, pengaturan bawaan, pemetaan awal.
  * Tidak ada rahasia di berkas ini. Rahasia (SESSION_SECRET, ID spreadsheet) ada di Script Properties.
  */
-var APP_VERSION = '2.0.0';
+var APP_VERSION = '2.1.0';
 var APP_NAMA = 'SI-MONA Polteknaker';
 
 /** Skema Google Sheets: nama tab → urutan kolom. Kolom dibaca berdasarkan NAMA header, bukan posisi. */
@@ -17,6 +17,7 @@ var SKEMA = {
   USERS: ['id', 'email', 'nama', 'jabatan', 'role', 'bidang', 'unit', 'salt', 'hash', 'aktif', 'created_at', 'last_login'],
   MAP_BIDANG: ['sub_key', 'bidang', 'uraian'],
   SAKTI: ['ta', 'bulan', 'kro', 'kro_nama', 'ro', 'ro_nama', 'komp', 'komp_nama', 'sub', 'sub_nama', 'sub_key', 'akun', 'akun_nama', 'pagu', 'lock', 'lalu', 'ini', 'sd', 'sisa', 'batch_id'],
+  SAKTI_DETIL: ['ta', 'bulan', 'sub_key', 'akun', 'kode', 'uraian', 'pagu', 'lalu', 'ini', 'sd', 'sisa', 'batch_id'],
   BULANAN: ['ta', 'bulan', 'sub_key', 'nilai', 'sumber'],
   RPD: ['ta', 'sub_key', 'bulan', 'nilai'],
   KEGIATAN: ['id', 'ta', 'bulan', 'sub_key', 'akun', 'uraian', 'nilai', 'status_bayar', 'no_sp2d', 'bidang', 'unit', 'status_verifikasi', 'catatan', 'input_by', 'created_at', 'updated_at'],
@@ -30,6 +31,7 @@ var KOLOM_TEKS = {
   PENGATURAN: ['key', 'value'],
   MAP_BIDANG: ['sub_key'],
   SAKTI: ['kro', 'ro', 'komp', 'sub', 'sub_key', 'akun'],
+  SAKTI_DETIL: ['sub_key', 'akun', 'kode'],
   BULANAN: ['sub_key'],
   RPD: ['sub_key'],
   KEGIATAN: ['sub_key', 'akun', 'no_sp2d'],
@@ -237,7 +239,7 @@ function jalankanAksi_(req) {
 }
 
 // ====================== CACHE RESPONS PER PENGGUNA (L2) ======================
-var CACHE_AKSI = { 'auth.boot': 1, 'dash.data': 1, 'keg.list': 1, 'dok.list': 1, 'imp.riwayat': 1, 'set.map': 1, 'set.umum': 1 };
+var CACHE_AKSI = { 'auth.boot': 1, 'dash.data': 1, 'dash.detil': 1, 'keg.list': 1, 'dok.list': 1, 'imp.riwayat': 1, 'set.map': 1, 'set.umum': 1 };
 
 function jalankan_(req) {
   var a = A[req.action], p = req.payload || {}, kunci = null, sesi = {};
@@ -326,7 +328,17 @@ function ss_() {
   }
   return _SS;
 }
-function sheet_(t) { var sh = ss_().getSheetByName(t); if (!sh) throw galat_('BELUM_SETUP', 'Tab "' + t + '" tidak ada. Jalankan setupAppEnvironment().'); return sh; }
+function sheet_(t) {
+  var ss = ss_(), sh = ss.getSheetByName(t);
+  if (sh) return sh;
+  if (!SKEMA[t]) throw galat_('BELUM_SETUP', 'Tab "' + t + '" tidak ada. Jalankan setupAppEnvironment().');
+  // Tab baru di versi yang lebih baru (mis. SAKTI_DETIL): buat otomatis agar tidak perlu setup ulang.
+  sh = ss.insertSheet(t); var head = SKEMA[t];
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#0B2E59').setFontColor('#FFFFFF');
+  (KOLOM_TEKS[t] || []).forEach(function (c) { var i = head.indexOf(c); if (i >= 0) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat('@'); });
+  sh.setFrozenRows(1);
+  return sh;
+}
 
 function keString_(v) {
   if (v instanceof Date) {
@@ -686,6 +698,27 @@ function modelDash_(u, ta) {
 
 A['dash.data'] = { fn: function (ctx, p) { return modelDash_(ctx.u, p.ta); } };
 
+/**
+ * Rincian (detil) SAKTI per akun dari snapshot terbaru + catatan kegiatan operator.
+ * Dipisah dari dash.data agar dashboard awal tetap ringan; diambil sekali lalu di-cache.
+ * Bentuk ringkas: d = [[sub_key, akun, kode, uraian, pagu, sd, sisa, ini], ...]
+ */
+A['dash.detil'] = { fn: function (ctx, p) {
+  var ta = String(p.ta || setting_('TA_AKTIF', '2026')), peta = petaBidang_(), d = [], bln = 0;
+  DB.all('SAKTI_DETIL').forEach(function (r) {
+    if (String(r.ta) !== ta) return;
+    var m = peta[r.sub_key]; if (!bolehBidang_(ctx.u, m ? m.b : '')) return;
+    bln = Number(r.bulan);
+    d.push([r.sub_key, r.akun, r.kode, r.uraian, angka_(r.pagu), angka_(r.sd), angka_(r.sisa), angka_(r.ini)]);
+  });
+  var keg = [];
+  DB.all('KEGIATAN').forEach(function (r) {
+    if (String(r.ta) !== ta || !bolehBidang_(ctx.u, r.bidang)) return;
+    keg.push([r.sub_key, r.akun, r.uraian, angka_(r.nilai), r.status_bayar, r.status_verifikasi, Number(r.bulan), r.unit || '']);
+  });
+  return { ta: Number(ta), bulan: bln, d: d, keg: keg };
+} };
+
 // ---- Modul.gs
 /**
  * SI-MONA Polteknaker — Modul.gs
@@ -857,10 +890,22 @@ A['imp.sakti'] = { roles: SA, tulis: true, fn: function (ctx, p) {
     var agg = {}; bersih.forEach(function (o) { agg[o.sub_key] = (agg[o.sub_key] || 0) + o.ini; });
     DB.ganti('BULANAN', DB.all('BULANAN').filter(function (r) { return !(String(r.ta) === ta && Number(r.bulan) === bulan && r.sumber === 'SAKTI'); })
       .concat(Object.keys(agg).map(function (k) { return { ta: ta, bulan: bulan, sub_key: k, nilai: agg[k], sumber: 'SAKTI' }; })));
+    // Rincian (detil) hanya disimpan untuk snapshot TERBARU per TA, agar tab tetap kecil.
+    var nDetil = 0, blnDetil = 0;
+    DB.all('SAKTI_DETIL').forEach(function (r) { if (String(r.ta) === ta && Number(r.bulan) > blnDetil) blnDetil = Number(r.bulan); });
+    if (Array.isArray(p.detil) && bulan >= blnDetil) {
+      var dt = p.detil.map(function (r) {
+        var o = { ta: ta, bulan: bulan, sub_key: teks_(r.sub_key, 20), akun: teks_(r.akun, 6), kode: teks_(r.kode, 10), uraian: teks_(r.uraian, 250), batch_id: batch };
+        ['pagu', 'lalu', 'ini', 'sd', 'sisa'].forEach(function (k) { o[k] = angka_(r[k]); });
+        return o;
+      }).filter(function (o) { return RX_SUBKEY.test(o.sub_key) && /^\d{6}$/.test(o.akun); });
+      DB.ganti('SAKTI_DETIL', DB.all('SAKTI_DETIL').filter(function (r) { return String(r.ta) !== ta; }).concat(dt));
+      nDetil = dt.length;
+    }
     var peta = petaBidang_(), belum = Object.keys(agg).filter(function (k) { return !peta[k]; });
     DB.insert('LOG_IMPORT', [{ batch_id: batch, jenis: 'SAKTI', nama_file: teks_(p.nama_file, 150), ta: ta, bulan: bulan, jumlah_baris: bersih.length, total_pagu: sum.pagu, total_realisasi: sum.sd, status: 'Berhasil', user: ctx.u.email, waktu: nowIso_() }]);
     audit_(ctx, 'import_sakti', 'SAKTI', { ta: ta, bulan: bulan, baris: bersih.length });
-    return { batch: batch, baris: bersih.length, belumPeta: belum };
+    return { batch: batch, baris: bersih.length, detil: nDetil, belumPeta: belum };
   });
 } };
 

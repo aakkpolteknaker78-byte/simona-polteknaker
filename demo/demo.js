@@ -2,7 +2,7 @@
    di atas simulator GAS, sehingga perilaku demo identik dengan server sungguhan. Hanya dimuat saat mode demo. */
 (function () {
   'use strict';
-  var KUNCI = 'simona_demo_v2', SANDI = 'demo12345', ADMIN = 'admin@demo.polteknaker.id';
+  var KUNCI = 'simona_demo_v3', SANDI = 'demo12345', ADMIN = 'admin@demo.polteknaker.id';
   var sim, be, simpanT;
   function post(req) { return JSON.parse(be.doPost({ postData: { contents: JSON.stringify(req) } }).getContent()); }
   function simpan() { clearTimeout(simpanT); simpanT = setTimeout(function () { try { localStorage.setItem(KUNCI, sim.simpanState(true)); } catch (e) { } }, 400); }
@@ -28,7 +28,7 @@
     post({ action: 'set.umumSimpan', token: T, payload: { kv: { ALAMAT: 'Jakarta', TTD_NAMA: '(nama penanda tangan)', EMAIL_REKAP: '' } } });
     post({ action: 'imp.historis', token: T, payload: { ta: '2026', bulanan: D.hist, map: [], perbaruiPeta: false, nama_file: 'Realisasi_Anggaran_2026.xlsx (contoh)' } });
     post({ action: 'imp.rpd', token: T, payload: { ta: '2026', rows: D.rpd, nama_file: 'RPD_contoh_sintetis.xlsx' } });
-    post({ action: 'imp.sakti', token: T, payload: { ta: '2026', bulan: D.sakti.bulan, akun: D.sakti.akun, total: D.sakti.total, nama_file: 'Realisasi Akrual 15 Juni 2026.xlsx' } });
+    post({ action: 'imp.sakti', token: T, payload: { ta: '2026', bulan: D.sakti.bulan, akun: D.sakti.akun, detil: D.sakti.detil, total: D.sakti.total, nama_file: 'Realisasi Akrual 15 Juni 2026.xlsx' } });
     // contoh catatan kegiatan & dokumen
     var TO = post({ action: 'auth.login', payload: { email: 'akademik@demo.polteknaker.id', sandi: SANDI } }).data.token;
     var M = post({ action: 'dash.data', token: TO, payload: {} }).data, subs = M.subs.filter(function (s) { return !s.kosong; });

@@ -450,3 +450,27 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media print { .side, .top, .footband, .toolbar, #toasts { display: none !important; } .app { display: block; } }
+
+/* ===== v2.1: rincian bertingkat (KRO › RO › Komponen › Sub › Akun › Rincian) ===== */
+.pohon-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.pohon-bar .muted { font-size: 12.5px; }
+.tbl.pohon td:first-child { padding-left: calc(10px + var(--lv, 0) * 18px); min-width: 280px; }
+.tbl.pohon tr.pn[aria-expanded] { cursor: pointer; }
+.tbl.pohon tr.pn[aria-expanded]:hover td { background: color-mix(in srgb, var(--c1) 6%, transparent); }
+.tbl.pohon .chev { display: inline-block; width: 16px; margin-right: 4px; transition: transform .15s; color: var(--tx2); }
+.tbl.pohon .chev.nol { visibility: hidden; }
+.tbl.pohon tr.buka > td:first-child .chev { transform: rotate(90deg); }
+.tbl.pohon .tk { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--tx2); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; margin-right: 7px; vertical-align: 1px; }
+.tbl.pohon .tk.keg { color: var(--teal); border-color: currentColor; }
+.tbl.pohon .tk.keg i { margin-right: 3px; }
+.tbl.pohon tr.t-kro td { background: var(--strip); font-weight: 800; }
+.tbl.pohon tr.t-ro td { font-weight: 700; }
+.tbl.pohon tr.t-komp td { font-weight: 600; }
+.tbl.pohon tr.t-akun td, .tbl.pohon tr.t-detil td, .tbl.pohon tr.t-keg td { font-size: 12.5px; }
+.tbl.pohon tr.t-detil td, .tbl.pohon tr.t-keg td { color: var(--tx2); }
+.tbl.pohon tr.t-keg small { display: block; margin-top: 2px; }
+.donut-leg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.filter-aktif { align-items: center; }
+.filter-aktif .pill { margin: 2px 2px 2px 0; }
+.filter-aktif .btn { margin-left: 6px; }
+@media (max-width: 640px) { .tbl.pohon td:first-child { min-width: 250px; padding-left: calc(6px + var(--lv, 0) * 9px); } .tbl.pohon .tk { font-size: 9px; padding: 0 4px; margin-right: 5px; } .pohon-bar .muted { width: 100%; } }
