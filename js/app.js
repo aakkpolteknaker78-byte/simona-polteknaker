@@ -751,19 +751,19 @@
       var j = JENIS_NAMA[ctx.arg] ? ctx.arg : 'LPJ', nama = JENIS_NAMA[j];
       return Promise.all([Q('dok.list', { jenis: j }), Q('dash.data', {})]).then(function (h) {
         if (ctx.basi()) return;
-        var list = h[0], M = siapkanModel(h[1]), st = HST['berkas'] || (HST['berkas'] = { bulan: '', bidang: '', cari: '' }), pim = Sesi.bacaSaja(), op = Sesi.adalah(R_OP);
+        var list = h[0], M = siapkanModel(h[1]), st = HST['berkas'] || (HST['berkas'] = { bulan: '', bidang: '', cari: '' }), pim = Sesi.bacaSaja();
         var bOps = [['', 'Semua bulan']]; for (var i = 1; i <= 12; i++) bOps.push([i, BULAN[i - 1] + ' ' + M.ta]);
         ctx.el.innerHTML = '<section class="card pagehd"><div><h2>' + esc(nama) + '</h2><p>Pilih tahun dan bulan, kemudian unggah atau pantau berkas ' + esc(nama) + '.</p></div><span class="sp"></span><span class="pill" id="dkN"><i class="bi bi-file-earmark-check"></i></span></section>' +
           '<section class="card panel"><div class="panel-h"><h3><i class="bi bi-funnel"></i>Filter Dokumen ' + esc(nama) + '</h3><span class="sp"></span><span class="meta">Arsip Berkas Pendukung</span></div><div class="panel-b"><div class="filt" style="grid-template-columns:1fr 1fr 1fr 2fr auto auto;align-items:end">' +
           '<div class="fld"><label class="lbl">Tahun</label><select class="sel" disabled><option>' + esc(M.ta) + '</option></select></div>' +
           '<div class="fld"><label class="lbl">Bulan</label><select class="sel" name="bulan">' + opsi(bOps, st.bulan) + '</select></div>' +
-          '<div class="fld"><label class="lbl">Bidang</label><select class="sel" name="bidang"' + (op ? ' disabled' : '') + '>' + opsi(Sesi.boot.bidang, op ? Sesi.me.bidang : st.bidang, op ? null : 'Semua bidang') + '</select></div>' +
+          '<div class="fld"><label class="lbl">Bidang</label><select class="sel" name="bidang">' + opsi(Sesi.boot.bidang, st.bidang, 'Semua bidang') + '</select></div>' +
           '<div class="fld"><label class="lbl">Pencarian</label><div class="ico-inp"><i class="bi bi-search"></i><input class="inp" type="search" name="cari" value="' + esc(st.cari) + '" placeholder="Cari nama file, kode, atau keterangan"></div></div>' +
           '<div class="fld"><button class="btn btn-p" data-b="segar" style="min-height:42px"><i class="bi bi-eye"></i>Tampilkan</button></div>' +
           (!pim ? '<div class="fld"><button class="btn btn-g" data-b="tambah" style="min-height:42px"><i class="bi bi-plus-circle"></i>Tambah Dokumen</button></div>' : '') +
           '</div></div></section><div id="dkGrid"></div>';
         var gambar = function () {
-          var q = st.cari.toLowerCase(), rows = list.filter(function (d) { return (!st.bulan || Number(d.bulan) === Number(st.bulan)) && (op || !st.bidang || d.bidang === st.bidang) && (!q || (d.nama_file + ' ' + d.sub_key + ' ' + d.keterangan + ' ' + d.uploader).toLowerCase().indexOf(q) >= 0); });
+          var q = st.cari.toLowerCase(), rows = list.filter(function (d) { return (!st.bulan || Number(d.bulan) === Number(st.bulan)) && (!st.bidang || d.bidang === st.bidang) && (!q || (d.nama_file + ' ' + d.sub_key + ' ' + d.keterangan + ' ' + d.uploader).toLowerCase().indexOf(q) >= 0); });
           $('#dkN', ctx.el).innerHTML = '<i class="bi bi-file-earmark-check"></i>' + esc(nama) + ' · ' + rows.length + ' file';
           $('#dkGrid', ctx.el).innerHTML = rows.length ? '<div class="docs">' + rows.map(function (d) {
             var img = /^image/.test(d.mime), bisaHapus = Sesi.adalah(R_SA) || d.uploader === Sesi.me.email, s = M._subBy[d.sub_key];
@@ -790,10 +790,10 @@
   });
   function modalUnggah(M, j, st) {
     var ops = []; for (var i = 1; i <= 12; i++) ops.push([i, BULAN[i - 1]]);
-    var op = Sesi.adalah(R_OP), berkas = null;
+    var berkas = null;
     var m = Modal.buka({ judul: 'Tambah Dokumen ' + JENIS_NAMA[j], ikon: 'bi-cloud-arrow-up', lebar: 680,
       isi: '<form id="fDok" novalidate><div class="g2f"><div class="fld"><label class="lbl" for="dkBl">Bulan</label><select class="sel" id="dkBl" name="bulan">' + opsi(ops, st.bulan || M.bulanData || (new Date().getMonth() + 1)) + '</select></div>' +
-        '<div class="fld"><label class="lbl" for="dkBd">Bidang</label><select class="sel" id="dkBd" name="bidang"' + (op ? ' disabled' : '') + '>' + opsi(Sesi.boot.bidang, op ? Sesi.me.bidang : (st.bidang || ''), op ? null : 'Pilih bidang…') + '</select></div></div>' +
+        '<div class="fld"><label class="lbl" for="dkBd">Bidang</label><select class="sel" id="dkBd" name="bidang">' + opsi(Sesi.boot.bidang, st.bidang || '', 'Pilih bidang…') + '</select></div></div>' +
         '<div class="fld"><label class="lbl" for="dkSub">Sub komponen</label><select class="sel" id="dkSub" name="sub_key">' + opsiSub(M, '') + '</select><span class="hint">Wajib pilih sub komponen atau bidang. Bidang mengikuti sub komponen yang dipilih.</span></div>' +
         '<div class="fld"><label class="lbl" for="dkKet">Keterangan</label><textarea class="inp" id="dkKet" name="keterangan" rows="2" maxlength="300" placeholder="Contoh: LPJ kegiatan Yudisium dan Wisuda"></textarea></div>' +
         '<div class="fld"><span class="lbl">Berkas (PDF/JPG/PNG, maks. 10 MB)</span><label class="filebox" id="dkBox"><input type="file" name="berkas" accept="application/pdf,image/jpeg,image/png"><span class="btn btn-sm"><i class="bi bi-paperclip"></i>Pilih berkas</span><span class="nm" id="dkNm">atau seret berkas ke sini</span></label></div></form>',
@@ -808,11 +808,10 @@
     inp.onchange = function () { pilih(inp.files[0]); };
     ['dragover', 'dragenter'].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.add('drag'); }); });
     ['dragleave', 'drop'].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.remove('drag'); if (ev === 'drop') pilih(e.dataTransfer.files[0]); }); });
-    $('#dkSub', m.el).onchange = function () { var s = M._subBy[this.value]; if (s && s.b && !op) $('#dkBd', m.el).value = s.b; };
+    $('#dkSub', m.el).onchange = function () { var s = M._subBy[this.value]; if (s && s.b) $('#dkBd', m.el).value = s.b; };
     $('#dkSave', m.el).onclick = function () {
       var b = this, sub = $('#dkSub', m.el).value, bd = $('#dkBd', m.el).value, fe = {};
       if (!berkas) fe.berkas = 'Pilih berkas.'; if (!sub && !bd) fe.sub_key = 'Pilih sub komponen atau bidang.';
-      if (op && sub && M._subBy[sub] && M._subBy[sub].b !== Sesi.me.bidang) fe.sub_key = 'Sub komponen di luar bidang Anda.';
       if (Object.keys(fe).length) return tampilSalah(form, { fields: fe });
       tombolSibuk(b, true, 'Mengunggah');
       bacaBase64(berkas).then(function (data) {
@@ -1030,7 +1029,7 @@
         '<div class="fld"><label class="lbl" for="usUn">Unit</label><input class="inp" id="usUn" name="unit" list="dlUnit" value="' + esc(u.unit || '') + '" placeholder="AAKK / Subbag Umum / Prodi K3 / Prodi RI / Prodi MSDM"><datalist id="dlUnit"><option>AAKK<option>Subbag Umum<option>Prodi K3<option>Prodi RI<option>Prodi MSDM<option>Unit Penunjang</datalist></div><div class="fld"><label class="lbl" for="usAk">Status</label><select class="sel" id="usAk" name="aktif">' + opsi([['YA', 'Aktif'], ['TIDAK', 'Nonaktif']], u.aktif) + '</select></div></div>' +
         (baru ? '<div class="note"><i class="bi bi-info-circle"></i><div>Sandi awal dibuat otomatis dan ditampilkan sekali setelah disimpan.</div></div>' : '<div class="note"><i class="bi bi-info-circle"></i><div>Perubahan peran, bidang, atau status mengakhiri sesi aktif pengguna ini.</div></div>') + '</form>',
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn btn-p" id="usSave"><i class="bi bi-save"></i>Simpan</button>' });
-    var form = $('#fUsr', m.el), rl = $('#usRl', m.el), hint = function () { $('#usHint', m.el).textContent = rl.value === R_OP ? 'Wajib: operator hanya melihat & mengisi data bidangnya.' : (rl.value === R_PIM || rl.value === R_SEK) ? 'Hanya lihat; dapat melihat semua bidang tanpa mengisi data.' : rl.value === R_PK ? 'Melihat semua bidang dan dapat mengimpor laporan SAKTI, historis, dan RPD.' : 'Super Admin melihat semua bidang.'; };
+    var form = $('#fUsr', m.el), rl = $('#usRl', m.el), hint = function () { $('#usHint', m.el).textContent = rl.value === R_OP ? 'Melihat dan mengisi data semua bidang; bidang utama wajib diisi.' : (rl.value === R_PIM || rl.value === R_SEK) ? 'Hanya lihat; dapat melihat semua bidang tanpa mengisi data.' : rl.value === R_PK ? 'Melihat semua bidang dan dapat mengimpor laporan SAKTI, historis, dan RPD.' : 'Super Admin melihat semua bidang.'; };
     rl.onchange = hint; hint();
     $('#usSave', m.el).onclick = function () {
       var b = this, d = { id: u.id || '' }; $$('[name]', form).forEach(function (x) { d[x.name] = x.value.trim(); });
