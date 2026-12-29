@@ -97,7 +97,8 @@ var SimonaParser = (function () {
     return clean(v);
   }
   function parseBku(sheets) {
-    var cari = function (n) { var k = Object.keys(sheets).filter(function (x) { return x.trim().toUpperCase() === n; })[0]; return k && sheets[k]; }, st = cari('TRANSAKSI'), sb = cari('BATCH');
+    var cari = function (n) { var k = Object.keys(sheets).filter(function (x) { return x.trim().toUpperCase() === n; })[0]; return k && sheets[k]; }, st = cari('TRANSAKSI'), sb = cari('BATCH'), sr = cari('RINGKASAN');
+    if (sr && /^DATA SIBUK/i.test(clean((sr[0] || [])[0]))) return { salah: 'unduhan', pesan: 'Ini hasil Unduh data dari SIBUK, untuk dibaca saja. Pilih berkas "BKU siap impor".' };
     if (!st || !sb) return { salah: Object.keys(sheets).some(function (x) { return /^BKU-/i.test(x.trim()); }) ? 'asli' : 'format' };
     var baca = function (rows, wajib) {
       var h = (rows[0] || []).map(function (x) { return clean(x).toLowerCase(); }), kurang = wajib.filter(function (w) { return h.indexOf(w) < 0; }); if (kurang.length) throw new Error('Kolom ' + kurang.join(', ') + ' tidak ada.');

@@ -252,7 +252,7 @@
       $('#userNm').textContent = me.role;
       $('#userAv').textContent = inisial(me.nama);
       $('#dbLink').classList.toggle('hidden', !b.dbUrl); if (b.dbUrl) $('#dbLink').href = b.dbUrl;
-      $('#verApp').textContent = 'v' + (b.versi || '') + (DEMO ? ' · mode demo' : '');
+      $('#verApp').title = 'Server v' + (b.versi || '-'); $('#verApp').textContent = 'v' + window.SIMONA.versi + (DEMO ? ' · mode demo' : '');
       this.chipSakti();
       document.title = (app.NAMA_APP || 'SI-MONA') + ' — ' + (app.INSTANSI || 'Polteknaker');
     },
@@ -1121,7 +1121,7 @@
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptPasang = e; var b = $('#btnPasang'); if (b) b.classList.remove('hidden'); });
   document.addEventListener('click', function (e) { if (e.target.closest('#btnPasang') && promptPasang) { promptPasang.prompt(); promptPasang.userChoice.then(function () { promptPasang = null; $('#btnPasang').classList.add('hidden'); }); } });
 
-  window.SIMONA = { API: API, Data: Data, Sesi: Sesi, Router: Router, DEMO: DEMO, versi: '2.4.1' };
+  window.SIMONA = { API: API, Data: Data, Sesi: Sesi, Router: Router, DEMO: DEMO, versi: '2.5.0' };
   function siap() {
     if (!DEMO) return boot();
     var dasar = (document.currentScript && document.currentScript.src) || '', akar = './demo/';

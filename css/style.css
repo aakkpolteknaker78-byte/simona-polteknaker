@@ -517,7 +517,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .sb-fs[disabled] .inp, .sb-fs[disabled] .sel { opacity: .75; }
 .sb-klik tbody tr[data-tx] { cursor: pointer; }
 .tbl tr.sb-batal td { color: var(--tx2); text-decoration: line-through; } .tbl tr.sb-batal td .pill, .tbl tr.sb-batal td small { text-decoration: none; }
-.sb-cetak { width: 100%; height: 60vh; border: 1px solid var(--line); border-radius: 8px; background: #fff; display: block; }
+.sb-kertas { height: 60vh; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.sb-cetak { width: 100%; height: 100%; border: 0; background: #fff; display: block; transform-origin: 0 0; }
 .sb-bagi label { font-size: 13px; }
 @media (max-width: 1399px) { .sb-filt6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 991px) { .sb-g3 { grid-template-columns: minmax(0, 1fr); } }
@@ -534,4 +535,13 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 }
 
 .sb-daftar { margin: 0; padding-left: 18px; display: grid; gap: 7px; line-height: 1.5; }
-@media (max-width: 575px) { .panel-h:has(#txAdd), .panel-h:has(#gpAju), .panel-h:has(#pkAdd) { flex-wrap: wrap; row-gap: 8px; } }
+.sb-cetak-op { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; } .sb-cetak-op label[hidden] { display: none; }
+@media (min-width: 641px) { .tbl.sb-pk thead th, .tbl.sb-pk tbody td { padding-left: 8px; padding-right: 8px; } .tbl.sb-pk thead th:first-child, .tbl.sb-pk tbody td:first-child { padding-left: 14px; } .sb-pk .aksi { flex-wrap: wrap; justify-content: flex-end; width: 178px; } }
+@media (max-width: 767px) { .panel-h:has(#bkUn), .panel-h:has(#txUn), .panel-h:has(#sbUn), .panel-h:has(#txAdd), .panel-h:has(#gpAju), .panel-h:has(#pkAdd) { flex-wrap: wrap; row-gap: 8px; } .panel-h:has(#txUn) .sp, .panel-h:has(#sbUn) .sp, .panel-h:has(#bkUn) .sp { flex: 1 1 100%; height: 0; } }
+@media (min-width: 641px) { #txIsi td:first-child b, .sb-cek td:nth-child(2) b { white-space: nowrap; } }
+/* layar laptop kecil: tabel dengan banyak tombol tetap utuh tanpa digeser */
+@media (min-width: 641px) and (max-width: 1439px) {
+  .tbl.sb-pk thead th, .tbl.sb-pk tbody td, .tbl.sb-gup thead th, .tbl.sb-gup tbody td, .tbl.sb-bd thead th, .tbl.sb-bd tbody td { padding-left: 7px; padding-right: 7px; font-size: 12.5px; }
+  .tbl.sb-pk thead th, .tbl.sb-gup thead th, .tbl.sb-bd thead th { font-size: 11px; letter-spacing: 0; }
+  .sb-pk .aksi { width: 112px; } .sb-gup .aksi { flex-wrap: wrap; justify-content: flex-end; min-width: 190px; } .sb-pk .btn-sm, .sb-gup .btn-sm { padding-left: 8px; padding-right: 8px; }
+}
