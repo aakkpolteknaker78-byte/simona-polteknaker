@@ -8,7 +8,7 @@ var SpreadsheetApp = G.SpreadsheetApp; var CacheService = G.CacheService; var Pr
  * Konstanta aplikasi: skema tabel, peran, bidang, jenis dokumen, pengaturan bawaan, pemetaan awal.
  * Tidak ada rahasia di berkas ini. Rahasia (SESSION_SECRET, ID spreadsheet) ada di Script Properties.
  */
-var APP_VERSION = '2.1.0';
+var APP_VERSION = '2.3.0';
 var APP_NAMA = 'SI-MONA Polteknaker';
 
 /** Skema Google Sheets: nama tab → urutan kolom. Kolom dibaca berdasarkan NAMA header, bukan posisi. */
@@ -26,6 +26,48 @@ var SKEMA = {
   AUDIT_LOG: ['waktu', 'user', 'aksi', 'objek', 'detail']
 };
 
+/** Skema SIBUK (modul keuangan AAKK). Disimpan di SPREADSHEET TERPISAH (Script Properties: SIBUK_SPREADSHEET_ID). */
+var SKEMA_SIBUK = {
+  MASTER_UNIT: ['id', 'bidang', 'nama', 'pic', 'kata_kunci', 'bersama', 'aktif', 'updated_at'],
+  PAGU_UNIT: ['ta', 'sub_key', 'akun', 'kode', 'uraian', 'unit_id', 'nilai', 'oleh', 'waktu'],
+  STATUS_TA: ['ta', 'status', 'oleh', 'waktu', 'alasan'],
+  LOG_SIBUK: ['waktu', 'user', 'ta', 'aksi', 'objek', 'detail'],
+  KONFIGURASI: ['key', 'value'],
+  JENIS_PAJAK: ['id', 'nama', 'tarif', 'dasar', 'keterangan', 'aktif', 'updated_at'],
+  MODAL_UP: ['id', 'ta', 'tanggal', 'nilai', 'keterangan', 'oleh', 'waktu'],
+  BATCH_UP: ['id', 'ta', 'urut', 'kode', 'tgl_mulai', 'kas_awal', 'tgl_tutup'],
+  TRANSAKSI: ['id', 'ta', 'urut', 'no_bukti', 'tanggal', 'jalur', 'batch_id', 'unit_id', 'sub_key', 'akun', 'uraian', 'penerima', 'bruto', 'pajak', 'neto', 'status', 'gup_id', 'pk_id', 'balik_id', 'no_ref', 'file_id', 'file_nama', 'file_mime', 'alasan', 'oleh', 'waktu', 'diubah'],
+  TRANSAKSI_PAJAK: ['trx_id', 'ta', 'jenis_id', 'nama', 'tarif', 'dasar', 'nilai'],
+  PANJAR: ['id', 'ta', 'urut', 'no_pk', 'tanggal', 'batch_id', 'unit_id', 'sub_key', 'akun', 'uraian', 'penerima', 'nilai', 'kembali', 'batas_spj', 'batal', 'alasan', 'oleh', 'waktu'],
+  PENGAJUAN_GUP: ['id', 'ta', 'urut', 'no_gup', 'tanggal', 'batch_id', 'jumlah', 'total', 'status', 'tgl_cair', 'no_sp2d', 'alasan', 'oleh', 'waktu'],
+  MUTASI_PAGU: ['id', 'ta', 'sub_key', 'akun', 'dari_unit', 'ke_unit', 'nilai', 'alasan', 'oleh', 'waktu'],
+  SALDO_KAS: ['id', 'ta', 'tanggal', 'bank', 'tunai', 'pajak_belum_setor', 'buku', 'selisih', 'catatan', 'oleh', 'waktu']
+};
+/** Pengaturan SIBUK: [kunci, nilai bawaan]. Semuanya diubah dari menu Pengaturan SIBUK. */
+var KONF_SIBUK = [
+  ['KAS_UP_AWAL', '200000000'], ['BATAS_UP', ''], ['HARI_SPJ', '7'], ['LIBUR', ''], ['AMBANG_KUNING', '50'], ['AMBANG_MERAH', '70'], ['WAJIB_BUKTI', 'YA'],
+  ['FORMAT_KWITANSI', 'KWT/AAKK/{no}/{ta}'], ['FORMAT_PK', 'PK/AAKK/{no}/{ta}'], ['FORMAT_GUP', 'GUP/AAKK/{no}/{ta}'], ['MAK_AWALAN', '026.01.DL.2238'], ['KOTA', 'Jakarta'],
+  ['TTD_PPK_JABATAN', 'Pejabat Pembuat Komitmen'], ['TTD_PPK_NAMA', ''], ['TTD_PPK_NIP', ''],
+  ['TTD_BEND_JABATAN', 'Bendahara Pengeluaran Pembantu'], ['TTD_BEND_NAMA', ''], ['TTD_BEND_NIP', ''],
+  ['TTD_KASUB_JABATAN', 'Kepala Subbagian AAKK'], ['TTD_KASUB_NAMA', ''], ['TTD_KASUB_NIP', '']
+];
+/** Bidang yang dikelola AAKK di SIBUK. */
+var BIDANG_SIBUK = ['Bidang I', 'Bidang III'];
+/** Unit awal saat SIBUK disiapkan: [bidang, nama, kata kunci untuk usulan, bersama]. Semuanya dapat diubah di aplikasi. */
+var UNIT_AWAL = [
+  ['Bidang I', 'Prodi Relasi Industri', 'Prodi RI, RI, Relasi Industri, ICON IR', ''],
+  ['Bidang I', 'Prodi K3', 'Prodi K3, K3', ''],
+  ['Bidang I', 'Prodi MSDM', 'Prodi MSDM, MSDM', ''],
+  ['Bidang I', 'UPPM', 'UPPM, Penelitian, PKM, Jurnal', ''],
+  ['Bidang I', 'Laboratorium', 'Laboratorium, Lab', ''],
+  ['Bidang I', 'Perpustakaan', 'Perpustakaan', ''],
+  ['Bidang I', 'Bersama Bidang I', '', 'YA'],
+  ['Bidang III', 'Kemahasiswaan', 'Kegiatan Mahasiswa, UKM, Ormawa, Prestasi Mahasiswa, Kehidupan Kampus, Karakter, Kerohanian, Kewirausahaan, Alumni', ''],
+  ['Bidang III', 'Humas dan Kerja Sama', 'Kerjasama, Kerja Sama, MoU, Jejaring', ''],
+  ['Bidang III', 'Bersama Bidang III', '', 'YA']
+];
+function skema_(t) { return SKEMA[t] || SKEMA_SIBUK[t]; }
+
 /** Kolom kode disimpan sebagai TEKS agar '052' / '001' tidak berubah menjadi angka. */
 var KOLOM_TEKS = {
   PENGATURAN: ['key', 'value'],
@@ -36,13 +78,26 @@ var KOLOM_TEKS = {
   RPD: ['sub_key'],
   KEGIATAN: ['sub_key', 'akun', 'no_sp2d'],
   DOKUMEN: ['sub_key'],
-  USERS: ['salt', 'hash']
+  USERS: ['salt', 'hash'],
+  PAGU_UNIT: ['sub_key', 'akun', 'kode', 'uraian'],
+  MASTER_UNIT: ['nama', 'pic', 'kata_kunci'],
+  STATUS_TA: ['alasan'],
+  KONFIGURASI: ['key', 'value'],
+  JENIS_PAJAK: ['nama', 'dasar', 'keterangan'],
+  MODAL_UP: ['tanggal', 'keterangan'],
+  BATCH_UP: ['kode', 'tgl_mulai', 'tgl_tutup'],
+  TRANSAKSI: ['no_bukti', 'tanggal', 'sub_key', 'akun', 'uraian', 'penerima', 'no_ref', 'file_nama', 'alasan'],
+  TRANSAKSI_PAJAK: ['nama', 'dasar'],
+  PANJAR: ['no_pk', 'tanggal', 'sub_key', 'akun', 'uraian', 'penerima', 'batas_spj', 'alasan'],
+  PENGAJUAN_GUP: ['no_gup', 'tanggal', 'tgl_cair', 'no_sp2d', 'alasan'],
+  MUTASI_PAGU: ['sub_key', 'akun', 'alasan'],
+  SALDO_KAS: ['tanggal', 'catatan']
 };
 
 /** Tab yang perubahannya TIDAK membatalkan cache data dashboard (L2). */
 var TAB_TANPA_VERSI_DATA = { USERS: 1, AUDIT_LOG: 1 };
 
-var ROLES = { SUPERADMIN: 'Super Admin', OPERATOR: 'Operator', PIMPINAN: 'Pimpinan' };
+var ROLES = { SUPERADMIN: 'Super Admin', OPERATOR: 'Operator', PIMPINAN: 'Pimpinan', SEKRETARIS: 'Sekretaris', PENGELOLA_KEUANGAN: 'Pengelola Keuangan', PENGELOLA_AAKK: 'Pengelola Keuangan AAKK' };
 var BIDANG = ['Bidang I', 'Bidang II', 'Bidang III'];
 var BIDANG_NAMA = { 'Bidang I': 'Akademik', 'Bidang II': 'Umum dan Keuangan', 'Bidang III': 'Kemahasiswaan dan Kerja Sama' };
 
@@ -168,8 +223,8 @@ var MAP_AWAL = [
  */
 
 // ====================== STATE PER EKSEKUSI ======================
-var _SS = null, _DB = {}, _PEND = {}, _LOG = {}, _VERS = null, _PROP = null, _PROP_UBAH = {}, _SET = null;
-function resetEksekusi_() { _SS = null; _DB = {}; _PEND = {}; _LOG = {}; _VERS = null; _PROP = null; _PROP_UBAH = {}; _SET = null; }
+var _SS = null, _SSB = null, _DB = {}, _PEND = {}, _LOG = {}, _VERS = null, _PROP = null, _PROP_UBAH = {}, _SET = null;
+function resetEksekusi_() { _SS = null; _SSB = null; _DB = {}; _PEND = {}; _LOG = {}; _VERS = null; _PROP = null; _PROP_UBAH = {}; _SET = null; }
 
 // ====================== PINTU MASUK ======================
 function doPost(e) {
@@ -239,7 +294,7 @@ function jalankanAksi_(req) {
 }
 
 // ====================== CACHE RESPONS PER PENGGUNA (L2) ======================
-var CACHE_AKSI = { 'auth.boot': 1, 'dash.data': 1, 'dash.detil': 1, 'keg.list': 1, 'dok.list': 1, 'imp.riwayat': 1, 'set.map': 1, 'set.umum': 1 };
+var CACHE_AKSI = { 'auth.boot': 1, 'dash.data': 1, 'dash.detil': 1, 'keg.list': 1, 'dok.list': 1, 'imp.riwayat': 1, 'set.map': 1, 'set.umum': 1, 'sibuk.data': 1, 'sibuk.kas': 1 };
 
 function jalankan_(req) {
   var a = A[req.action], p = req.payload || {}, kunci = null, sesi = {};
@@ -251,7 +306,7 @@ function jalankan_(req) {
       if (a.roles && a.roles.indexOf(u.role) < 0) return jalankanAksi_(req);
       uid = u.id + '_' + u.role + '_' + u.bidang;
     }
-    kunci = 'r_' + versi_('data') + '_' + hashPendek_(uid + '|' + req.action + '|' + JSON.stringify(p));
+    kunci = 'r_' + versi_('data') + (req.action.indexOf('sibuk.') === 0 ? versi_('sibuk') : '') + '_' + hashPendek_(uid + '|' + req.action + '|' + JSON.stringify(p));
     var hit = CacheX.get(kunci);
     if (hit) { hit.cached = true; if (sesi.tokenBaru) hit.tokenBaru = sesi.tokenBaru; return hit; }
   }
@@ -328,12 +383,22 @@ function ss_() {
   }
   return _SS;
 }
+/** Spreadsheet SIBUK (terpisah dari database SI-MONA). Dibuat lewat aksi sibuk.siapkan. */
+function ssSibuk_() {
+  if (!_SSB) {
+    var id = prop_('SIBUK_SPREADSHEET_ID');
+    if (!id) throw galat_('SIBUK_BELUM_SIAP', 'SIBUK belum disiapkan. Super Admin perlu menekan "Siapkan SIBUK".');
+    _SSB = SpreadsheetApp.openById(id);
+  }
+  return _SSB;
+}
 function sheet_(t) {
-  var ss = ss_(), sh = ss.getSheetByName(t);
+  var ss = SKEMA_SIBUK[t] ? ssSibuk_() : ss_(), sh = ss.getSheetByName(t);
   if (sh) return sh;
-  if (!SKEMA[t]) throw galat_('BELUM_SETUP', 'Tab "' + t + '" tidak ada. Jalankan setupAppEnvironment().');
+  if (!skema_(t)) throw galat_('BELUM_SETUP', 'Tab "' + t + '" tidak ada. Jalankan setupAppEnvironment().');
   // Tab baru di versi yang lebih baru (mis. SAKTI_DETIL): buat otomatis agar tidak perlu setup ulang.
-  sh = ss.insertSheet(t); var head = SKEMA[t];
+  try { sh = ss.insertSheet(t); } catch (e) { sh = ss.getSheetByName(t); if (sh) return sh; throw e; }   // dibuat eksekusi lain pada saat yang sama
+  var head = skema_(t);
   sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#0B2E59').setFontColor('#FFFFFF');
   (KOLOM_TEKS[t] || []).forEach(function (c) { var i = head.indexOf(c); if (i >= 0) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat('@'); });
   sh.setFrozenRows(1);
@@ -432,12 +497,14 @@ function flush_() {
     ubahTab.push(t);
   });
   Object.keys(_LOG).forEach(function (t) {
-    var sh = sheet_(t), head = SKEMA[t], rows = _LOG[t].map(function (r) { return head.map(function (c) { return sel_(r[c]); }); });
+    var sh = sheet_(t), head = skema_(t), rows = _LOG[t].map(function (r) { return head.map(function (c) { return sel_(r[c]); }); });
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, head.length).setValues(rows);
+    if (SKEMA_SIBUK[t]) { delete _DB[t]; naikkanVersi_(['tab_' + t, 'sibuk']); }   // riwayat SIBUK langsung terbaca
   });
   if (ubahTab.length) {
     var lingkup = ubahTab.map(function (t) { return 'tab_' + t; });
-    if (ubahTab.some(function (t) { return !TAB_TANPA_VERSI_DATA[t]; })) lingkup.push('data');
+    if (ubahTab.some(function (t) { return !TAB_TANPA_VERSI_DATA[t] && !SKEMA_SIBUK[t]; })) lingkup.push('data');
+    if (ubahTab.some(function (t) { return !!SKEMA_SIBUK[t]; })) lingkup.push('sibuk');   // tidak membatalkan cache dashboard
     naikkanVersi_(lingkup);
     ubahTab.forEach(function (t) { var d = _DB[t]; CacheX.put('t_' + t + '_' + versi_('tab_' + t), { head: d.head, rows: d.rows }, 3600); });   // write-through (indeks baris tetap = nomor baris)
   }
@@ -449,6 +516,7 @@ function flush_() {
 function kunci_(fn) {
   var l = LockService.getScriptLock();
   if (!l.tryLock(20000)) throw galat_('SERVER_BUSY', 'Server sedang sibuk. Mencoba ulang otomatis…');
+  if (!Object.keys(_PROP_UBAH).length) _PROP = null;   // status kunci TA dibaca ulang di dalam kunci
   try { _DB = {}; _VERS = null; _SET = null; var r = fn(); flush_(); return r; }
   catch (e) { _PEND = {}; _LOG = {}; _DB = {}; _PROP_UBAH = {}; throw e; }
   finally { l.releaseLock(); }
@@ -628,7 +696,8 @@ function bulanSaktiTerakhir_(ta) {
 }
 
 /** Apakah pengguna boleh melihat data bidang b. */
-function bolehBidang_(u, b) { return u.role !== ROLES.OPERATOR || u.bidang === b; }
+/** Semua peran dapat melihat data semua bidang. Pembatasan penulisan tetap di pastikanBidang_ (Modul.gs). */
+function bolehBidang_(u, b) { return !!u; }
 
 function modelDash_(u, ta) {
   ta = String(ta || setting_('TA_AKTIF', '2026'));
@@ -692,7 +761,7 @@ function modelDash_(u, ta) {
     subs: Object.keys(subs).sort().map(function (k) { return subs[k]; }), akun: akun, seri: seri, rpd: rpd,
     dok: dok, dokJenis: dokJenis, dokBidang: dokBidang, dokTotal: dokTotal, keg: keg, kegN: kegN, kegNilai: kegNilai,
     belumPeta: Object.keys(subs).filter(function (k) { return !subs[k].b; }),
-    lingkup: u.role === ROLES.OPERATOR ? u.bidang : 'Semua'
+    lingkup: 'Semua'
   };
 }
 
@@ -725,12 +794,13 @@ A['dash.detil'] = { fn: function (ctx, p) {
  * Aksi data: Catatan Kegiatan (dengan verifikasi), Berkas Pendukung (Drive privat), Import (SAKTI, historis, RPD),
  * Pengguna, Pemetaan bidang, Pengaturan umum. Hak akses selalu diperiksa di server.
  */
-var SA = [ROLES.SUPERADMIN], SA_OP = [ROLES.SUPERADMIN, ROLES.OPERATOR];
+var SA = [ROLES.SUPERADMIN], SA_OP = [ROLES.SUPERADMIN, ROLES.OPERATOR], IMPOR = [ROLES.SUPERADMIN, ROLES.PENGELOLA_KEUANGAN, ROLES.PENGELOLA_AAKK];
 var RX_SUBKEY = /^[A-Z]{3}\.\d{3}\.\d{3}\.[0-9A-Z]{2}$/;
 
 function taAktif_(p) { return String((p && p.ta) || setting_('TA_AKTIF', '2026')); }
 function bidangSub_(subKey) { var m = DB.get('MAP_BIDANG', subKey, 'sub_key'); return m ? m.bidang : ''; }
-function pastikanBidang_(ctx, b) { if (ctx.u.role === ROLES.OPERATOR && ctx.u.bidang !== b) throw galat_('FORBIDDEN', 'Anda hanya dapat mengelola data ' + ctx.u.bidang + '.'); }
+/** Operator dapat memasukkan data semua bidang; hanya peran tulis (SA_OP) yang diizinkan (dicek di definisi aksi). */
+function pastikanBidang_(ctx, b) { return true; }
 
 // =========================== CATATAN KEGIATAN ===========================
 A['keg.list'] = { fn: function (ctx, p) {
@@ -827,7 +897,6 @@ A['dok.unggah'] = { roles: SA_OP, tulis: true, fn: function (ctx, p) {
   if (byte > MAKS_UNGGAH_BYTE + 3) throw galat_('VALIDATION', 'Ukuran berkas maksimal 10 MB.', { berkas: 'Maksimal 10 MB.' });
   if (sub) { if (!RX_SUBKEY.test(sub)) throw galat_('VALIDATION', 'Kode sub komponen tidak valid.'); b = bidangSub_(sub) || b; }
   if (BIDANG.indexOf(b) < 0) throw galat_('VALIDATION', 'Dokumen wajib terkait sub komponen atau bidang.', { sub_key: 'Pilih sub komponen atau bidang.' });
-  if (ctx.u.role === ROLES.OPERATOR && !sub) b = ctx.u.bidang;
   pastikanBidang_(ctx, b);
   var ta = taAktif_(p);
   // Tulis ke Drive DI LUAR lock (lambat), baru catat di Sheets di dalam lock pendek.
@@ -866,7 +935,7 @@ A['dok.hapus'] = { roles: SA_OP, tulis: true, fn: function (ctx, p) {
 } };
 
 // =========================== IMPORT (Super Admin) ===========================
-A['imp.sakti'] = { roles: SA, tulis: true, fn: function (ctx, p) {
+A['imp.sakti'] = { roles: IMPOR, tulis: true, fn: function (ctx, p) {
   var ta = String(p.ta || ''), bulan = Number(p.bulan), rows = p.akun || [], tot = p.total || {};
   if (!/^\d{4}$/.test(ta) || !(bulan >= 1 && bulan <= 12)) throw galat_('VALIDATION', 'Tahun anggaran dan bulan wajib valid.');
   if (!rows.length) throw galat_('VALIDATION', 'Tidak ada baris akun yang terbaca.');
@@ -877,13 +946,14 @@ A['imp.sakti'] = { roles: SA, tulis: true, fn: function (ctx, p) {
     ['pagu', 'lock', 'lalu', 'ini', 'sd', 'sisa'].forEach(function (k) { o[k] = angka_(r[k]); });
     ['kro', 'ro', 'komp', 'sub', 'akun'].forEach(function (k) { o[k] = teks_(r[k], 20); });
     o.sub_key = o.ro + '.' + o.sub;
-    if (!RX_SUBKEY.test(o.sub_key) || !/^\d{6}$/.test(o.akun)) throw galat_('VALIDATION', 'Baris tidak valid: ' + o.sub_key + ' / ' + o.akun);
+    if (!RX_SUBKEY.test(o.sub_key) || !/^(\d{6})?$/.test(o.akun)) throw galat_('VALIDATION', 'Baris tidak valid: ' + o.sub_key + ' / ' + o.akun);
     sum.pagu += o.pagu; sum.sd += o.sd; sum.ini += o.ini;
     return o;
   });
   if (!(Math.abs(sum.pagu - angka_(tot.pagu)) < 1 && Math.abs(sum.sd - angka_(tot.sd)) < 1 && Math.abs(sum.ini - angka_(tot.ini)) < 1))
     throw galat_('VALIDATION', 'Total baris akun tidak sama dengan baris "JUMLAH SELURUHNYA". Import dibatalkan.');
   return kunci_(function () {
+    pastikanTaBuka_(ta);
     var batch = 'S' + ta + ('0' + bulan).slice(-2) + '-' + uuid_().slice(0, 6);
     bersih.forEach(function (o) { o.ta = ta; o.bulan = bulan; o.batch_id = batch; });
     DB.ganti('SAKTI', DB.all('SAKTI').filter(function (r) { return !(String(r.ta) === ta && Number(r.bulan) === bulan); }).concat(bersih));
@@ -893,7 +963,7 @@ A['imp.sakti'] = { roles: SA, tulis: true, fn: function (ctx, p) {
     // Rincian (detil) hanya disimpan untuk snapshot TERBARU per TA, agar tab tetap kecil.
     var nDetil = 0, blnDetil = 0;
     DB.all('SAKTI_DETIL').forEach(function (r) { if (String(r.ta) === ta && Number(r.bulan) > blnDetil) blnDetil = Number(r.bulan); });
-    if (Array.isArray(p.detil) && bulan >= blnDetil) {
+    if (Array.isArray(p.detil) && p.detil.length && bulan >= blnDetil) {
       var dt = p.detil.map(function (r) {
         var o = { ta: ta, bulan: bulan, sub_key: teks_(r.sub_key, 20), akun: teks_(r.akun, 6), kode: teks_(r.kode, 10), uraian: teks_(r.uraian, 250), batch_id: batch };
         ['pagu', 'lalu', 'ini', 'sd', 'sisa'].forEach(function (k) { o[k] = angka_(r[k]); });
@@ -909,12 +979,13 @@ A['imp.sakti'] = { roles: SA, tulis: true, fn: function (ctx, p) {
   });
 } };
 
-A['imp.historis'] = { roles: SA, tulis: true, fn: function (ctx, p) {
+A['imp.historis'] = { roles: IMPOR, tulis: true, fn: function (ctx, p) {
   var ta = taAktif_(p), data = p.bulanan || [], peta = p.map || [];
   var bersih = data.filter(function (r) { return RX_SUBKEY.test(r.sub_key) && Number(r.bulan) >= 1 && Number(r.bulan) <= 12; })
     .map(function (r) { return { ta: ta, bulan: Number(r.bulan), sub_key: r.sub_key, nilai: angka_(r.nilai), sumber: 'HISTORIS' }; });
   if (!bersih.length && !peta.length) throw galat_('VALIDATION', 'Tidak ada data historis yang terbaca.');
   return kunci_(function () {
+    pastikanTaBuka_(ta);
     DB.ganti('BULANAN', DB.all('BULANAN').filter(function (r) { return !(String(r.ta) === ta && r.sumber === 'HISTORIS'); }).concat(bersih));
     var nPeta = 0;
     if (p.perbaruiPeta && peta.length) {
@@ -929,12 +1000,13 @@ A['imp.historis'] = { roles: SA, tulis: true, fn: function (ctx, p) {
   });
 } };
 
-A['imp.rpd'] = { roles: SA, tulis: true, fn: function (ctx, p) {
+A['imp.rpd'] = { roles: IMPOR, tulis: true, fn: function (ctx, p) {
   var ta = taAktif_(p);
   var bersih = (p.rows || []).filter(function (r) { return RX_SUBKEY.test(r.sub_key) && Number(r.bulan) >= 1 && Number(r.bulan) <= 12; })
     .map(function (r) { return { ta: ta, sub_key: r.sub_key, bulan: Number(r.bulan), nilai: angka_(r.nilai) }; });
   if (!bersih.length) throw galat_('VALIDATION', 'Tidak ada baris RPD yang valid. Gunakan template dari aplikasi.');
   return kunci_(function () {
+    pastikanTaBuka_(ta);
     DB.ganti('RPD', DB.all('RPD').filter(function (r) { return String(r.ta) !== ta; }).concat(bersih));
     var tot = bersih.reduce(function (a, r) { return a + r.nilai; }, 0);
     DB.insert('LOG_IMPORT', [{ batch_id: 'R' + ta + '-' + uuid_().slice(0, 6), jenis: 'RPD', nama_file: teks_(p.nama_file, 150), ta: ta, bulan: '', jumlah_baris: bersih.length, total_pagu: tot, total_realisasi: '', status: 'Berhasil', user: ctx.u.email, waktu: nowIso_() }]);
@@ -943,7 +1015,7 @@ A['imp.rpd'] = { roles: SA, tulis: true, fn: function (ctx, p) {
   });
 } };
 
-A['imp.riwayat'] = { roles: SA, fn: function () {
+A['imp.riwayat'] = { roles: IMPOR, fn: function () {
   return DB.all('LOG_IMPORT').sort(function (a, b) { return String(b.waktu).localeCompare(String(a.waktu)); }).slice(0, 30);
 } };
 
@@ -951,13 +1023,12 @@ A['imp.riwayat'] = { roles: SA, fn: function () {
 A['set.users'] = { roles: SA, fn: function () { return DB.all('USERS').map(publikUser_); } };
 
 A['set.userSimpan'] = { roles: SA, tulis: true, fn: function (ctx, p) {
-  var f = {}, email = teks_(p.email, 120).toLowerCase(), role = teks_(p.role, 20), bidang = teks_(p.bidang, 20), aktif = p.aktif === 'TIDAK' ? 'TIDAK' : 'YA';
+  var f = {}, email = teks_(p.email, 120).toLowerCase(), role = teks_(p.role, 40), bidang = teks_(p.bidang, 20), aktif = p.aktif === 'TIDAK' ? 'TIDAK' : 'YA';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) f.email = 'Email tidak valid.';
   if (teks_(p.nama).length < 3) f.nama = 'Nama minimal 3 karakter.';
-  var daftarPeran = [ROLES.SUPERADMIN, ROLES.OPERATOR, ROLES.PIMPINAN];
+  var daftarPeran = [ROLES.SUPERADMIN, ROLES.OPERATOR, ROLES.PIMPINAN, ROLES.SEKRETARIS, ROLES.PENGELOLA_KEUANGAN, ROLES.PENGELOLA_AAKK];
   if (daftarPeran.indexOf(role) < 0) f.role = 'Pilih peran.';
-  if (role === ROLES.OPERATOR && BIDANG.indexOf(bidang) < 0) f.bidang = 'Operator wajib terikat ke satu bidang.';
-  if (role !== ROLES.OPERATOR && BIDANG.indexOf(bidang) < 0) bidang = 'Semua';
+  if (BIDANG.indexOf(bidang) < 0) bidang = 'Semua';   // Operator, Sekretaris, dan Pengelola Keuangan melihat semua bidang
   if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
   return kunci_(function () {
     var semua = DB.all('USERS'), dupe = semua.filter(function (u) { return String(u.email).toLowerCase() === email && u.id !== p.id; })[0];
@@ -1292,7 +1363,638 @@ function migrasi_(dryRun) {
 function pindaiMigrasiV1() { return migrasi_(true); }
 function migrasiDariV1() { return migrasi_(false); }
 
-return {doPost: doPost, doGet: doGet, setupAppEnvironment: setupAppEnvironment, pasangTrigger: pasangTrigger, resetSandiSuperAdmin: resetSandiSuperAdmin, bersihkanCache: bersihkanCache, jalankanBulanan: jalankanBulanan, pemicuHangat: pemicuHangat, hashPass_: hashPass_, pindaiMigrasiV1: pindaiMigrasiV1, migrasiDariV1: migrasiDariV1, APP_VERSION: APP_VERSION, MAP_AWAL: MAP_AWAL};
+// ---- Sibuk.gs
+/**
+ * SI-MONA Polteknaker — Sibuk.gs
+ * SIBUK: modul keuangan Subbag AAKK. Hanya Super Admin dan Pengelola Keuangan AAKK.
+ * Bagian 1: persiapan, tahun anggaran (buka/kunci), master unit, pembagian pagu SAKTI ke unit.
+ * Bagian 2: transaksi UP/LS, panjar kerja, GUP, kas UP, pajak, mutasi pagu, bukti, dan pengaturan.
+ *
+ * Aturan pokok:
+ *  - Data SAKTI hanya DIBACA. Data SIBUK ada di spreadsheet terpisah, tidak ikut di respons dashboard SI-MONA.
+ *  - Pagu unit tidak diketik: setiap kegiatan (sub komponen) diberi unit, lalu pagunya mengikuti snapshot SAKTI terakhir.
+ *  - Jumlah semua pembagian + yang belum dibagi SELALU sama dengan pagu SAKTI bidang yang dikelola.
+ */
+/** Selalu diawali huruf, agar Google Sheets tidak mengubahnya menjadi angka (mis. 0123e456). */
+function idPendek_() { return 'x' + uuid_().slice(0, 8); }
+var SIBUK_ROLES = [ROLES.SUPERADMIN, ROLES.PENGELOLA_AAKK];
+
+// =========================== TAHUN ANGGARAN ===========================
+/** TA terkunci disimpan di Script Properties, sehingga mengedit sel di spreadsheet tidak dapat membuka kunci. */
+function taTerkunci_() { return String(prop_('SIBUK_TA_TERKUNCI', '')).split(',').filter(Boolean); }
+function pastikanTaBuka_(ta) {
+  if (taTerkunci_().indexOf(String(ta)) >= 0) throw galat_('TA_TERKUNCI', 'Tahun anggaran ' + ta + ' sudah dikunci. Super Admin dapat membuka kuncinya di SIBUK › Unit & Tahun Anggaran.');
+}
+function daftarTa_() {
+  var o = {}, kunci = taTerkunci_();
+  var catat = function (ta) { ta = String(ta); if (/^\d{4}$/.test(ta) && !o[ta]) o[ta] = { ta: Number(ta), terkunci: kunci.indexOf(ta) >= 0, oleh: '', waktu: '', alasan: '', sakti: false }; return o[ta]; };
+  catat(setting_('TA_AKTIF', '2026'));
+  DB.all('SAKTI').forEach(function (r) { var x = catat(r.ta); if (x) x.sakti = true; });
+  DB.all('STATUS_TA').forEach(function (r) { var x = catat(r.ta); if (x) { x.oleh = r.oleh; x.waktu = r.waktu; x.alasan = r.alasan; } });
+  return Object.keys(o).sort().reverse().map(function (k) { return o[k]; });
+}
+function logSibuk_(ctx, ta, aksi, objek, detail) {
+  DB.log('LOG_SIBUK', { waktu: nowIso_(), user: ctx.u.email, ta: ta || '', aksi: aksi, objek: teks_(objek, 200), detail: teks_(detail, 1000) });
+}
+
+// =========================== PERSIAPAN (sekali) ===========================
+A['sibuk.siapkan'] = { roles: [ROLES.SUPERADMIN], tulis: true, fn: function (ctx) {
+  return kunci_(function () {
+    if (prop_('SIBUK_SPREADSHEET_ID')) return { siap: true, baru: false };
+    // Folder sendiri di Drive pemilik, DI LUAR folder SI-MONA, agar tidak mewarisi izin berbaginya.
+    var folder = DriveApp.createFolder('SIBUK AAKK (terbatas)');
+    var ss = SpreadsheetApp.create('SIBUK AAKK Database');
+    try { DriveApp.getFileById(ss.getId()).moveTo(folder); } catch (e) { }
+    setProp_('SIBUK_SPREADSHEET_ID', ss.getId()); setProp_('SIBUK_FOLDER_ID', folder.getId());
+    _SSB = ss;
+    var pertama = ss.getSheets()[0];
+    Object.keys(SKEMA_SIBUK).forEach(function (t, i) {
+      if (i === 0 && pertama && pertama.getLastRow() === 0) {
+        pertama.setName(t); var head = SKEMA_SIBUK[t];
+        pertama.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#0B2E59').setFontColor('#FFFFFF');
+        (KOLOM_TEKS[t] || []).forEach(function (c) { pertama.getRange(1, head.indexOf(c) + 1, pertama.getMaxRows(), 1).setNumberFormat('@'); });
+        pertama.setFrozenRows(1);
+      } else sheet_(t);
+    });
+    var now = nowIso_();
+    DB.insert('MASTER_UNIT', UNIT_AWAL.map(function (u) { return { id: idPendek_(), bidang: u[0], nama: u[1], pic: '', kata_kunci: u[2], bersama: u[3], aktif: 'YA', updated_at: now }; }));
+    logSibuk_(ctx, '', 'siapkan', 'SIBUK', 'Spreadsheet SIBUK dibuat dengan ' + UNIT_AWAL.length + ' unit awal');
+    audit_(ctx, 'siapkan', 'SIBUK', '');
+    return { siap: true, baru: true };
+  });
+} };
+
+// =========================== MODEL PEMBAGIAN PAGU ===========================
+/**
+ * Menyusun kegiatan, rincian, dan pembagian pagu dari snapshot SAKTI terakhir.
+ * alok = [[unit_id, sub_key, akun, pagu, realisasi]]; unit_id '' = belum dibagi, '*' = realisasi yang tidak dapat dipisah per unit.
+ */
+function modelSibuk_(ta) {
+  ta = String(ta);
+  var bln = bulanSaktiTerakhir_(ta), peta = petaBidang_(), keg = {}, akunN = {}, rinci = {}, blnDetil = 0;
+  DB.all('SAKTI').forEach(function (r) {
+    if (String(r.ta) !== ta || Number(r.bulan) !== bln) return;
+    var m = peta[r.sub_key]; if (!m || BIDANG_SIBUK.indexOf(m.b) < 0) return;
+    var k = keg[r.sub_key] || (keg[r.sub_key] = { k: r.sub_key, b: m.b, n: r.sub_nama || m.n || r.sub_key, ro: r.ro_nama, komp: r.komp_nama, pagu: 0, sd: 0, cara: '', unit: '', akun: {}, soal: [] });
+    var a = k.akun[r.akun] || (k.akun[r.akun] = { pagu: 0, sd: 0 });
+    a.pagu += angka_(r.pagu); a.sd += angka_(r.sd); k.pagu += angka_(r.pagu); k.sd += angka_(r.sd);
+    if (r.akun) akunN[r.akun] = r.akun_nama;
+  });
+  DB.all('SAKTI_DETIL').forEach(function (r) {
+    if (String(r.ta) !== ta) return;
+    blnDetil = Number(r.bulan);
+    if (!keg[r.sub_key]) return;
+    (rinci[r.sub_key] = rinci[r.sub_key] || {})[r.akun + '|' + r.kode] = { k: r.sub_key, a: String(r.akun), d: String(r.kode), n: r.uraian, pagu: angka_(r.pagu), sd: angka_(r.sd), bagi: [] };
+  });
+
+  var alok = [], hilang = [], perKeg = {};
+  DB.all('PAGU_UNIT').forEach(function (r) { if (String(r.ta) === ta) (perKeg[r.sub_key] = perKeg[r.sub_key] || []).push(r); });
+  Object.keys(perKeg).forEach(function (k) { if (!keg[k]) hilang.push({ k: k, n: (perKeg[k].filter(function (r) { return !r.kode; })[0] || {}).uraian || '' }); });
+
+  Object.keys(keg).forEach(function (kk) {
+    var k = keg[kk], rows = perKeg[kk] || [], utuh = rows.filter(function (r) { return !r.kode; })[0];
+    if (!rows.length) { Object.keys(k.akun).forEach(function (a) { alok.push(['', kk, a, k.akun[a].pagu, k.akun[a].sd]); }); return; }
+    if (utuh) {
+      k.cara = 'UTUH'; k.unit = String(utuh.unit_id);
+      if (utuh.uraian && utuh.uraian !== k.n) k.soal.push({ t: 'nama', lama: utuh.uraian, baru: k.n });
+      Object.keys(k.akun).forEach(function (a) { alok.push([k.unit, kk, a, k.akun[a].pagu, k.akun[a].sd]); });
+      return;
+    }
+    k.cara = 'RINCI';
+    var dt = rinci[kk] || {}, jP = 0, jS = 0;
+    rows.forEach(function (r) {
+      var d = dt[r.akun + '|' + r.kode];
+      if (!d) { k.soal.push({ t: 'hilang', a: String(r.akun), d: String(r.kode), lama: r.uraian }); return; }
+      if (!d.bagi.length && r.uraian && r.uraian !== d.n) k.soal.push({ t: 'nama', a: d.a, d: d.d, lama: r.uraian, baru: d.n });
+      d.bagi.push([String(r.unit_id), r.nilai === '' || r.nilai == null ? null : angka_(r.nilai)]);
+    });
+    Object.keys(dt).forEach(function (x) {
+      var d = dt[x]; jP += d.pagu; jS += d.sd;
+      if (!d.bagi.length) { alok.push(['', kk, d.a, d.pagu, d.sd]); k.soal.push({ t: 'baru', a: d.a, d: d.d, baru: d.n, nilai: d.pagu }); return; }
+      if (d.bagi.length === 1 && d.bagi[0][1] === null) { alok.push([d.bagi[0][0], kk, d.a, d.pagu, d.sd]); return; }
+      var j = 0; d.bagi.forEach(function (b) { j += b[1] || 0; alok.push([b[0], kk, d.a, b[1] || 0, 0]); });
+      if (d.sd) alok.push(['*', kk, d.a, 0, d.sd]);
+      if (Math.abs(d.pagu - j) >= 1) { alok.push(['', kk, d.a, d.pagu - j, 0]); k.soal.push({ t: 'bagi', a: d.a, d: d.d, baru: d.n, nilai: d.pagu - j }); }
+    });
+    // Rincian lebih lama daripada snapshot (mis. laporan terakhir hanya sampai sub komponen): selisihnya tidak boleh hilang.
+    if (Math.abs(k.pagu - jP) >= 1 || Math.abs(k.sd - jS) >= 1) {
+      if (Math.abs(k.pagu - jP) >= 1) alok.push(['', kk, '', k.pagu - jP, 0]);
+      if (Math.abs(k.sd - jS) >= 1) alok.push(['*', kk, '', 0, k.sd - jS]);
+      k.soal.push({ t: 'basi', nilai: k.pagu - jP });
+    }
+  });
+  return { ta: Number(ta), bulan: bln, blnDetil: blnDetil, keg: keg, rinci: rinci, akunN: akunN, alok: alok, hilang: hilang };
+}
+
+A['sibuk.data'] = { roles: SIBUK_ROLES, fn: function (ctx, p) {
+  if (!prop_('SIBUK_SPREADSHEET_ID')) return { siap: false };
+  var ta = String(p.ta || setting_('TA_AKTIF', '2026'));
+  if (!/^\d{4}$/.test(ta)) throw galat_('VALIDATION', 'Tahun anggaran tidak valid.');
+  var m = modelSibuk_(ta), det = [], daftar = daftarTa_();
+  Object.keys(m.rinci).sort().forEach(function (k) { Object.keys(m.rinci[k]).forEach(function (x) { var d = m.rinci[k][x]; det.push([d.k, d.a, d.d, d.n, d.pagu, d.sd, d.bagi]); }); });
+  return {
+    siap: true, ta: m.ta, bulan: m.bulan, blnDetil: m.blnDetil, terkunci: taTerkunci_().indexOf(ta) >= 0, daftarTa: daftar, bidang: BIDANG_SIBUK,
+    unit: DB.all('MASTER_UNIT').map(function (u) { return { id: String(u.id), b: u.bidang, n: u.nama, pic: u.pic, kata: u.kata_kunci, bersama: u.bersama === 'YA', aktif: u.aktif !== 'TIDAK' }; }),
+    keg: Object.keys(m.keg).sort().map(function (k) { var x = m.keg[k]; return { k: x.k, b: x.b, n: x.n, ro: x.ro, komp: x.komp, pagu: x.pagu, sd: x.sd, cara: x.cara, unit: x.unit, soal: x.soal }; }),
+    det: det, akunN: m.akunN, alok: m.alok, hilang: m.hilang, pos: posisi_(ta, m).map(function (x) { return [x.u, x.k, x.a, x.pagu, x.mut, x.up, x.ls, x.pk]; }),
+    dbUrl: ctx.u.role === ROLES.SUPERADMIN ? 'https://docs.google.com/spreadsheets/d/' + prop_('SIBUK_SPREADSHEET_ID') + '/edit' : ''
+  };
+} };
+
+/** Riwayat perubahan terbaru (100 baris). */
+A['sibuk.log'] = { roles: SIBUK_ROLES, fn: function () {
+  if (!prop_('SIBUK_SPREADSHEET_ID')) return [];
+  return DB.all('LOG_SIBUK').slice(-100).reverse();
+} };
+
+// =========================== PEMBAGIAN PAGU ===========================
+/**
+ * p.items = [{ k, cara:'UTUH', unit }, { k, cara:'RINCI', rinci:[{ a, d, bagi:[[unit, nilai|null], …] }] }, { k, cara:'' }]
+ * Pembagian lama kegiatan yang dikirim diganti seluruhnya; kegiatan lain tidak tersentuh.
+ */
+A['sibuk.paguSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  var ta = String(p.ta || ''), items = Array.isArray(p.items) ? p.items : [];
+  if (!/^\d{4}$/.test(ta)) throw galat_('VALIDATION', 'Tahun anggaran tidak valid.');
+  if (!items.length) throw galat_('VALIDATION', 'Tidak ada kegiatan yang dipilih.');
+  return kunci_(function () {
+    pastikanTaBuka_(ta);
+    var m = modelSibuk_(ta), awal = sisa_(posisi_(ta, m)), unit = {}, lama = {}, baru = [], ganti = {}, now = nowIso_();
+    DB.all('MASTER_UNIT').forEach(function (u) { unit[u.id] = u; });
+    DB.all('PAGU_UNIT').forEach(function (r) { if (String(r.ta) === ta) lama[r.sub_key + '|' + r.unit_id] = 1; });
+    var cekUnit = function (id, kg) {
+      var u = unit[id]; if (!u) throw galat_('VALIDATION', kg.n + ': pilih unit yang tersedia.');
+      if (u.aktif === 'TIDAK' && !lama[kg.k + '|' + id]) throw galat_('VALIDATION', 'Unit ' + u.nama + ' sudah nonaktif.');
+      return String(id);
+    };
+    var catat = [];
+    items.forEach(function (it) {
+      var kg = m.keg[it.k]; if (!kg) throw galat_('VALIDATION', 'Kegiatan ' + teks_(it.k, 20) + ' tidak ada di data SAKTI TA ' + ta + '.');
+      if (ganti[kg.k]) throw galat_('VALIDATION', 'Kegiatan ' + kg.k + ' dikirim dua kali.');
+      ganti[kg.k] = 1;
+      var dasar = function (o) { o.ta = ta; o.sub_key = kg.k; o.oleh = ctx.u.email; o.waktu = now; baru.push(o); };
+      if (it.cara === 'UTUH') {
+        dasar({ akun: '', kode: '', uraian: kg.n, unit_id: cekUnit(it.unit, kg), nilai: '' });
+        catat.push(kg.k + ' → ' + unit[it.unit].nama);
+      } else if (it.cara === 'RINCI') {
+        var dt = m.rinci[kg.k] || {}, lihat = {}, n = 0;
+        if (!Object.keys(dt).length) throw galat_('VALIDATION', kg.n + ': rincian belanja belum ada. Impor laporan GLP039 sampai tingkat Akun dan Item.');
+        (it.rinci || []).forEach(function (r) {
+          var x = String(r.a) + '|' + String(r.d), d = dt[x], bagi = r.bagi || [];
+          if (!d) throw galat_('VALIDATION', kg.n + ': rincian ' + teks_(r.d, 10) + ' tidak ada di laporan SAKTI terakhir. Muat ulang halaman.');
+          if (lihat[x]) throw galat_('VALIDATION', d.n + ': rincian dikirim dua kali.'); lihat[x] = 1;
+          if (!bagi.length) return;
+          if (bagi.length === 1 && (bagi[0][1] === null || bagi[0][1] === undefined || bagi[0][1] === '')) {
+            dasar({ akun: d.a, kode: d.d, uraian: d.n, unit_id: cekUnit(bagi[0][0], kg), nilai: '' });
+          } else {
+            var j = 0, u2 = {};
+            bagi.forEach(function (b) {
+              var v = Number(b[1]), id = cekUnit(b[0], kg);
+              if (!(v > 0) || Math.round(v) !== v) throw galat_('VALIDATION', d.n + ': nilai setiap unit harus lebih dari nol, tanpa desimal.');
+              if (u2[id]) throw galat_('VALIDATION', d.n + ': ' + unit[id].nama + ' dipilih dua kali.'); u2[id] = 1;
+              j += v; dasar({ akun: d.a, kode: d.d, uraian: d.n, unit_id: id, nilai: v });
+            });
+            if (Math.abs(j - d.pagu) >= 1) throw galat_('VALIDATION', d.n + ': jumlah pembagian harus sama dengan pagu rincian.');
+          }
+          n++;
+        });
+        if (!n) throw galat_('VALIDATION', kg.n + ': belum ada rincian yang diberi unit.');
+        catat.push(kg.k + ' → per rincian (' + n + ' dari ' + Object.keys(dt).length + ')');
+      } else if (it.cara === '') catat.push(kg.k + ' → pembagian dihapus');
+      else throw galat_('VALIDATION', 'Cara pembagian tidak dikenal.');
+    });
+    DB.ganti('PAGU_UNIT', DB.all('PAGU_UNIT').filter(function (r) { return !(String(r.ta) === ta && ganti[r.sub_key]); }).concat(baru));
+    jagaPagu_(ta, modelSibuk_(ta), awal);   // unit yang pagunya sudah dipakai tidak boleh kehilangan pagu itu
+    for (var i = 0; i < catat.length; i += 15) logSibuk_(ctx, ta, 'bagi_pagu', catat.length + ' kegiatan', catat.slice(i, i + 15).join('; '));
+    return { kegiatan: items.length };
+  });
+} };
+
+// =========================== MASTER UNIT ===========================
+A['sibuk.unitSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  var f = {}, nama = teks_(p.nama, 80), bidang = teks_(p.bidang, 20), aktif = p.aktif === 'TIDAK' ? 'TIDAK' : 'YA';
+  if (nama.length < 2) f.nama = 'Isi nama unit.';
+  if (BIDANG_SIBUK.indexOf(bidang) < 0) f.bidang = 'Pilih bidang.';
+  if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
+  return kunci_(function () {
+    var semua = DB.all('MASTER_UNIT');
+    if (semua.some(function (u) { return String(u.nama).toLowerCase() === nama.toLowerCase() && String(u.id) !== String(p.id || ''); })) throw galat_('VALIDATION', 'Nama unit sudah dipakai.', { nama: 'Sudah dipakai unit lain.' });
+    var data = { bidang: bidang, nama: nama, pic: teks_(p.pic, 80), kata_kunci: teks_(p.kata, 300), aktif: aktif, updated_at: nowIso_() };
+    if (p.id) {
+      var u = DB.get('MASTER_UNIT', p.id); if (!u) throw galat_('NOT_FOUND', 'Unit tidak ditemukan.');
+      if (aktif === 'TIDAK') {
+        if (u.bersama === 'YA') throw galat_('VALIDATION', 'Unit bersama tidak dapat dinonaktifkan.', { aktif: 'Unit bersama harus tetap aktif.' });
+        var kunci = taTerkunci_(), pakai = {};
+        DB.all('PAGU_UNIT').forEach(function (r) { if (String(r.unit_id) === String(p.id) && kunci.indexOf(String(r.ta)) < 0) pakai[r.sub_key] = 1; });
+        var n = Object.keys(pakai).length;
+        if (n) throw galat_('VALIDATION', 'Unit masih memegang pagu ' + n + ' kegiatan di tahun yang terbuka. Pindahkan dulu di Pagu Unit.', { aktif: 'Masih dipakai ' + n + ' kegiatan.' });
+      }
+      DB.update('MASTER_UNIT', p.id, data);
+      logSibuk_(ctx, '', 'ubah_unit', nama, u.nama !== nama ? 'Nama lama: ' + u.nama : (u.aktif !== aktif ? 'Status: ' + (aktif === 'YA' ? 'aktif' : 'nonaktif') : ''));
+    } else {
+      data.id = idPendek_(); data.bersama = '';
+      DB.insert('MASTER_UNIT', [data]); logSibuk_(ctx, '', 'tambah_unit', nama, bidang);
+    }
+    return { id: p.id || data.id };
+  });
+} };
+
+// =========================== BUKA / KUNCI TAHUN ANGGARAN (Super Admin) ===========================
+A['sibuk.taAtur'] = { roles: [ROLES.SUPERADMIN], tulis: true, fn: function (ctx, p) {
+  var ta = String(p.ta || ''), aksi = String(p.aksi || ''), alasan = teks_(p.alasan, 300);
+  if (!/^20\d{2}$/.test(ta)) throw galat_('VALIDATION', 'Isi tahun 4 digit.', { ta: 'Contoh: 2027.' });
+  if (['tambah', 'kunci', 'buka'].indexOf(aksi) < 0) throw galat_('VALIDATION', 'Tindakan tidak dikenal.');
+  if (aksi === 'buka' && alasan.length < 5) throw galat_('VALIDATION', 'Alasan wajib diisi.', { alasan: 'Tulis alasan membuka kunci.' });
+  return kunci_(function () {
+    var ada = daftarTa_().some(function (x) { return String(x.ta) === ta; }), kunci = taTerkunci_(), t = kunci.indexOf(ta) >= 0;
+    if (aksi === 'tambah') { if (ada) throw galat_('VALIDATION', 'Tahun ' + ta + ' sudah ada.', { ta: 'Sudah ada.' }); }
+    else if (!ada) throw galat_('NOT_FOUND', 'Tahun ' + ta + ' tidak ditemukan.');
+    if (aksi === 'kunci') {
+      if (t) throw galat_('VALIDATION', 'Tahun ' + ta + ' sudah terkunci.');
+      var kk = kasUp_(ta), sisaKerja = [];
+      if (kk.nPk) sisaKerja.push(kk.nPk + ' panjar belum selesai SPJ'); if (kk.nGup) sisaKerja.push(kk.nGup + ' pengajuan GUP belum cair'); if (kk.nBelum) sisaKerja.push(kk.nBelum + ' bukti UP belum diajukan GUP');
+      if (sisaKerja.length && alasan.length < 5) throw galat_('VALIDATION', 'Masih ada ' + sisaKerja.join(', ') + '. Selesaikan dulu, atau isi alasan bila tetap ingin mengunci.', { alasan: 'Alasan wajib karena masih ada yang belum selesai.' });
+      setProp_('SIBUK_TA_TERKUNCI', kunci.concat([ta]).join(','));
+    }
+    if (aksi === 'buka') { if (!t) throw galat_('VALIDATION', 'Tahun ' + ta + ' tidak terkunci.'); setProp_('SIBUK_TA_TERKUNCI', kunci.filter(function (x) { return x !== ta; }).join(',')); }
+    var row = { ta: ta, status: aksi === 'kunci' ? 'Terkunci' : 'Terbuka', oleh: ctx.u.email, waktu: nowIso_(), alasan: alasan };
+    if (DB.get('STATUS_TA', ta, 'ta')) DB.update('STATUS_TA', ta, row, 'ta'); else DB.insert('STATUS_TA', [row]);
+    logSibuk_(ctx, ta, aksi + '_ta', 'TA ' + ta, alasan); audit_(ctx, aksi + '_ta', 'SIBUK', { ta: ta });
+    return row;
+  });
+} };
+
+// ============================================================================================
+// BAGIAN 2 — TRANSAKSI, PANJAR, GUP, KAS UP
+// ============================================================================================
+/**
+ * Neraca kas UP (selalu berlaku, diuji otomatis):
+ *   besaran UP = kas di tangan + panjar belum SPJ + bukti UP yang belum cair GUP-nya
+ * Kas tidak disimpan sebagai angka; selalu dihitung dari mutasinya.
+ */
+var STATUS_LS = ['Pengajuan', 'Verifikasi PPK', 'SPM', 'SP2D'];
+
+function konf_() {
+  var o = {}; KONF_SIBUK.forEach(function (r) { o[r[0]] = r[1]; });
+  DB.all('KONFIGURASI').forEach(function (r) { if (o[r.key] !== undefined) o[r.key] = String(r.value == null ? '' : r.value); });
+  return o;
+}
+function barisTa_(t, ta) { return DB.all(t).filter(function (r) { return String(r.ta) === String(ta); }); }
+function trxAktif_(ta) { return barisTa_('TRANSAKSI', ta).filter(function (r) { return r.status !== 'Batal'; }); }
+
+/** Panjar + jumlah SPJ-nya. sisa = uang yang masih harus dipertanggungjawabkan. */
+function panjar_(ta) {
+  var spj = {}; trxAktif_(ta).forEach(function (t) { if (t.pk_id) spj[t.pk_id] = (spj[t.pk_id] || 0) + angka_(t.bruto); });
+  return barisTa_('PANJAR', ta).map(function (r) { var s = spj[r.id] || 0; return { r: r, spj: s, sisa: r.batal === 'YA' ? 0 : angka_(r.nilai) - s - angka_(r.kembali) }; });
+}
+
+/** Posisi pagu per unit × kegiatan × akun: pagu SAKTI, mutasi, terpakai UP, LS, dan tertahan panjar. */
+function posisi_(ta, m) {
+  var o = {}, g = function (u, k, a) { var x = u + '|' + k + '|' + a; return o[x] || (o[x] = { u: String(u), k: k, a: String(a), pagu: 0, mut: 0, up: 0, ls: 0, pk: 0 }); };
+  m.alok.forEach(function (x) { if (x[0] && x[0] !== '*') g(x[0], x[1], x[2]).pagu += x[3]; });
+  barisTa_('MUTASI_PAGU', ta).forEach(function (r) { g(r.dari_unit, r.sub_key, r.akun).mut -= angka_(r.nilai); g(r.ke_unit, r.sub_key, r.akun).mut += angka_(r.nilai); });
+  trxAktif_(ta).forEach(function (t) { g(t.unit_id, t.sub_key, t.akun)[t.jalur === 'LS' ? 'ls' : 'up'] += angka_(t.bruto); });
+  panjar_(ta).forEach(function (p) { if (p.sisa) g(p.r.unit_id, p.r.sub_key, p.r.akun).pk += p.sisa; });
+  return Object.keys(o).map(function (x) { return o[x]; });
+}
+function sisa_(pos) { var o = {}; pos.forEach(function (x) { o[x.u + '|' + x.k + '|' + x.a] = x.pagu + x.mut - x.up - x.ls - x.pk; }); return o; }
+/** Tolak bila ada sisa pagu yang menjadi (lebih) negatif dibanding sebelum perubahan. */
+function jagaPagu_(ta, m, awal) {
+  posisi_(ta, m).forEach(function (x) {
+    var s = x.pagu + x.mut - x.up - x.ls - x.pk, w = awal[x.u + '|' + x.k + '|' + x.a] || 0;
+    if (s < -0.5 && s < w - 0.5) {
+      var u = DB.get('MASTER_UNIT', x.u), kg = m.keg[x.k];
+      throw galat_('PAGU_KURANG', 'Pagu ' + (u ? u.nama : 'unit') + ' untuk ' + (kg ? kg.n : x.k) + ' akun ' + (x.a || '-') + ' tidak cukup. Tersedia ' + rupiah_(Math.max(0, w)) + ', kurang ' + rupiah_(Math.min(-s, w - s)) + '.', { bruto: 'Melebihi sisa pagu.', nilai: 'Melebihi sisa pagu.' });
+    }
+  });
+}
+function rupiah_(n) { return 'Rp ' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+
+function kasUp_(ta) {
+  var o = { modal: 0, kas: 0, belum: 0, proses: 0, panjar: 0, nBelum: 0, nPk: 0, nGup: 0 };
+  barisTa_('MODAL_UP', ta).forEach(function (r) { o.modal += angka_(r.nilai); });
+  o.kas = o.modal;
+  barisTa_('PENGAJUAN_GUP', ta).forEach(function (r) { if (r.status === 'Cair') o.kas += angka_(r.total); if (r.status === 'Proses') o.nGup++; });
+  trxAktif_(ta).forEach(function (t) {
+    if (t.jalur !== 'UP') return; var v = angka_(t.bruto);
+    if (!t.pk_id) o.kas -= v;
+    if (t.status === 'Belum GUP') { o.belum += v; o.nBelum++; } else if (t.status === 'Proses GUP') o.proses += v;
+  });
+  panjar_(ta).forEach(function (p) { if (p.r.batal === 'YA') return; o.kas -= angka_(p.r.nilai) - angka_(p.r.kembali); o.panjar += p.sisa; if (p.sisa > 0) o.nPk++; });
+  return o;
+}
+function jagaKas_(ta, kasAwal) {
+  var k = kasUp_(ta).kas;
+  if (k < -0.5 && k < kasAwal - 0.5) throw galat_('KAS_KURANG', 'Kas UP tidak cukup. Tersedia ' + rupiah_(Math.max(0, kasAwal)) + '.', { bruto: 'Melebihi sisa kas UP.', nilai: 'Melebihi sisa kas UP.' });
+}
+function batchAktif_(ta) { return barisTa_('BATCH_UP', ta).filter(function (b) { return !b.tgl_tutup; }).sort(function (a, b) { return Number(b.urut) - Number(a.urut); })[0] || null; }
+function bukaBatch_(ta, tgl) {
+  var n = barisTa_('BATCH_UP', ta).reduce(function (a, b) { return Math.max(a, Number(b.urut)); }, 0) + 1;
+  var b = { id: idPendek_(), ta: ta, urut: n, kode: 'UP-' + ta + '-' + ('0' + n).slice(-2), tgl_mulai: tgl, kas_awal: kasUp_(ta).kas, tgl_tutup: '' };
+  DB.insert('BATCH_UP', [b]); return b;
+}
+
+// ---------------------- validasi kecil ----------------------
+function hariIni_() { return nowIso_().slice(0, 10); }
+function tgl_(v, ta, kol) {
+  var s = String(v || ''), p = s.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2])), f = {};
+  var pesan = !/^\d{4}-\d{2}-\d{2}$/.test(s) || d.getUTCDate() !== p[2] || d.getUTCMonth() !== p[1] - 1 ? 'Tanggal tidak valid.' : String(p[0]) !== String(ta) ? 'Tanggal harus di tahun ' + ta + '.' : s > hariIni_() ? 'Tanggal belum terjadi.' : '';
+  if (pesan) { f[kol || 'tanggal'] = pesan; throw galat_('VALIDATION', pesan, f); }
+  return s;
+}
+function uang_(v, kol, nama) { var n = Number(v), f = {}; if (!(n > 0) || Math.round(n) !== n || n > 1e12) { f[kol] = nama + ' harus lebih dari nol, tanpa desimal.'; throw galat_('VALIDATION', f[kol], f); } return n; }
+function alasan_(v) { var s = teks_(v, 300); if (s.length < 5) throw galat_('VALIDATION', 'Alasan wajib diisi.', { alasan: 'Tulis alasannya, minimal 5 huruf.' }); return s; }
+function libur_(s) { var o = {}; String(s || '').split(/[\s,;]+/).forEach(function (x) { if (/^\d{4}-\d{2}-\d{2}$/.test(x)) o[x] = 1; }); return o; }
+/** n hari kerja setelah tanggal (Sabtu, Minggu, dan tanggal libur di pengaturan dilewati). */
+function hariKerja_(tgl, n, libur) {
+  var p = tgl.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+  while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); var w = d.getUTCDay(), s = d.toISOString().slice(0, 10); if (w !== 0 && w !== 6 && !libur[s]) n--; }
+  return d.toISOString().slice(0, 10);
+}
+function nomor_(tab, ta, format, tgl) {
+  var n = barisTa_(tab, ta).reduce(function (a, r) { return Math.max(a, Number(r.urut) || 0); }, 0) + 1, rom = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  return { urut: n, no: String(format).replace('{no}', ('00' + n).slice(-Math.max(3, String(n).length))).replace('{ta}', ta).replace('{bulan}', rom[Number(tgl.slice(5, 7)) - 1]) };
+}
+/** Bungkus semua aksi tulis bagian 2: kunci server, TA terbuka, lalu pagu dan kas diperiksa ulang sesudah perubahan. */
+function tulisSibuk_(ctx, p, fn) {
+  var ta = String((p && p.ta) || ''); if (!/^\d{4}$/.test(ta)) throw galat_('VALIDATION', 'Tahun anggaran tidak valid.');
+  return kunci_(function () {
+    pastikanTaBuka_(ta);
+    var m = modelSibuk_(ta), awal = sisa_(posisi_(ta, m)), kas = kasUp_(ta).kas, hasil = fn(ta, m, konf_());
+    jagaPagu_(ta, m, awal); jagaKas_(ta, kas);
+    return hasil;
+  });
+}
+function ambilTa_(tab, id, ta, nama) { var r = DB.get(tab, id); if (!r || String(r.ta) !== ta) throw galat_('NOT_FOUND', nama + ' tidak ditemukan. Muat ulang halaman.'); return r; }
+function pos3_(p, m) {
+  var f = {}, u = DB.get('MASTER_UNIT', p.unit_id), k = m.keg[p.sub_key], a = String(p.akun || '');
+  if (!u) f.unit_id = 'Pilih unit.'; if (!k) f.sub_key = 'Pilih kegiatan.'; if (!/^\d{6}$/.test(a) || (k && !k.akun[a])) f.akun = 'Pilih akun.';
+  if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
+  return { unit_id: String(u.id), sub_key: k.k, akun: a };
+}
+
+// ---------------------- BACA ----------------------
+A['sibuk.kas'] = { roles: SIBUK_ROLES, fn: function (ctx, p) {
+  if (!prop_('SIBUK_SPREADSHEET_ID')) return { siap: false };
+  var ta = String(p.ta || setting_('TA_AKTIF', '2026')), pj = {}, b = batchAktif_(ta);
+  barisTa_('TRANSAKSI_PAJAK', ta).forEach(function (r) { (pj[r.trx_id] = pj[r.trx_id] || []).push([String(r.jenis_id), r.nama, angka_(r.tarif), angka_(r.nilai)]); });
+  return {
+    siap: true, ta: Number(ta), konf: konf_(), kas: kasUp_(ta), batch: b ? { kode: b.kode, mulai: b.tgl_mulai, awal: angka_(b.kas_awal) } : null, hari: hariIni_(),
+    pajak: DB.all('JENIS_PAJAK').map(function (r) { return { id: String(r.id), n: r.nama, t: angka_(r.tarif), d: r.dasar, ket: r.keterangan, aktif: r.aktif !== 'TIDAK' }; }),
+    trx: barisTa_('TRANSAKSI', ta).map(function (t) {
+      return { id: t.id, no: t.no_bukti, tgl: t.tanggal, j: t.jalur, u: String(t.unit_id), k: t.sub_key, a: String(t.akun), n: t.uraian, p: t.penerima, br: angka_(t.bruto), pj: angka_(t.pajak), nt: angka_(t.neto), s: t.status, g: t.gup_id, pk: t.pk_id, bl: t.balik_id, ref: t.no_ref, f: t.file_id ? t.file_nama : '', al: t.alasan, o: t.oleh, w: t.waktu, x: pj[t.id] || [] };
+    }).sort(function (a, z) { return a.tgl < z.tgl ? 1 : a.tgl > z.tgl ? -1 : a.w < z.w ? 1 : -1; }),
+    pk: panjar_(ta).map(function (x) { var r = x.r; return { id: r.id, no: r.no_pk, tgl: r.tanggal, u: String(r.unit_id), k: r.sub_key, a: String(r.akun), n: r.uraian, p: r.penerima, v: angka_(r.nilai), kb: angka_(r.kembali), spj: x.spj, sisa: x.sisa, batas: r.batas_spj, batal: r.batal === 'YA', al: r.alasan }; }).reverse(),
+    gup: barisTa_('PENGAJUAN_GUP', ta).map(function (r) { return { id: r.id, no: r.no_gup, tgl: r.tanggal, n: angka_(r.jumlah), v: angka_(r.total), s: r.status, cair: r.tgl_cair, ref: r.no_sp2d, al: r.alasan }; }).reverse(),
+    modal: barisTa_('MODAL_UP', ta).map(function (r) { return { tgl: r.tanggal, v: angka_(r.nilai), n: r.keterangan, o: r.oleh }; }).reverse(),
+    mutasi: barisTa_('MUTASI_PAGU', ta).map(function (r) { return { k: r.sub_key, a: String(r.akun), d: String(r.dari_unit), ke: String(r.ke_unit), v: angka_(r.nilai), al: r.alasan, o: r.oleh, w: r.waktu }; }).reverse(),
+    saldo: barisTa_('SALDO_KAS', ta).map(function (r) { return { tgl: r.tanggal, bank: angka_(r.bank), tunai: angka_(r.tunai), pj: angka_(r.pajak_belum_setor), buku: angka_(r.buku), sel: angka_(r.selisih), n: r.catatan, o: r.oleh }; }).slice(-12).reverse()
+  };
+} };
+
+// ---------------------- KAS UP ----------------------
+/** Membuka UP pertama di TA (nilainya dari pengaturan Kas UP awal). */
+A['sibuk.upBuka'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta, m, K) {
+    if (batchAktif_(ta)) throw galat_('VALIDATION', 'UP tahun ' + ta + ' sudah dibuka.');
+    var v = uang_(K.KAS_UP_AWAL, 'nilai', 'Kas UP awal'), tgl = tgl_(p.tanggal, ta);
+    DB.insert('MODAL_UP', [{ id: uuid_(), ta: ta, tanggal: tgl, nilai: v, keterangan: 'Kas UP awal', oleh: ctx.u.email, waktu: nowIso_() }]);
+    var b = bukaBatch_(ta, tgl); logSibuk_(ctx, ta, 'buka_up', b.kode, rupiah_(v)); return { kode: b.kode };
+  });
+} };
+/** Menambah/mengurangi besaran UP (termasuk pengembalian sisa UP akhir tahun). Hanya Super Admin. */
+A['sibuk.upUbah'] = { roles: [ROLES.SUPERADMIN], tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta) {
+    if (!batchAktif_(ta)) throw galat_('VALIDATION', 'Buka UP tahun ' + ta + ' lebih dulu.');
+    var v = uang_(p.nilai, 'nilai', 'Nilai') * (p.arah === 'kurang' ? -1 : 1), al = alasan_(p.alasan);
+    DB.insert('MODAL_UP', [{ id: uuid_(), ta: ta, tanggal: tgl_(p.tanggal, ta), nilai: v, keterangan: al, oleh: ctx.u.email, waktu: nowIso_() }]);
+    logSibuk_(ctx, ta, 'ubah_up', (v < 0 ? 'Kurang ' : 'Tambah ') + rupiah_(Math.abs(v)), al); return { ok: 1 };
+  });
+} };
+A['sibuk.saldoSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta) {
+    var n = function (k) { var v = Number(p[k] || 0), f = {}; if (!(v >= 0) || Math.round(v) !== v) { f[k] = 'Isi angka, minimal nol.'; throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f); } return v; };
+    var r = { id: uuid_(), ta: ta, tanggal: tgl_(p.tanggal, ta), bank: n('bank'), tunai: n('tunai'), pajak_belum_setor: n('pajak'), buku: kasUp_(ta).kas, catatan: teks_(p.catatan, 300), oleh: ctx.u.email, waktu: nowIso_() };
+    r.selisih = r.bank + r.tunai - r.pajak_belum_setor - r.buku;
+    DB.insert('SALDO_KAS', [r]); logSibuk_(ctx, ta, 'cek_kas', r.tanggal, 'Selisih ' + (r.selisih < 0 ? '-' : '') + rupiah_(Math.abs(r.selisih))); return { selisih: r.selisih };
+  });
+} };
+
+// ---------------------- TRANSAKSI UP / LS / SPJ PANJAR ----------------------
+A['sibuk.trxSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta, m, K) {
+    var lama = p.id ? ambilTa_('TRANSAKSI', p.id, ta, 'Transaksi') : null, pk = null, f = {};
+    if (lama) {
+      if (lama.balik_id) throw galat_('VALIDATION', 'Transaksi ini terkait pembalik dan tidak dapat diubah.');
+      if (lama.status !== 'Belum GUP' && (lama.jalur !== 'LS' || lama.status === 'SP2D' || lama.status === 'Batal')) throw galat_('VALIDATION', 'Transaksi berstatus ' + lama.status + ' tidak dapat diubah.');
+    }
+    var pkId = lama ? lama.pk_id : p.pk_id;
+    if (pkId) {
+      pk = panjar_(ta).filter(function (x) { return x.r.id === pkId; })[0]; if (!pk || pk.r.batal === 'YA') throw galat_('NOT_FOUND', 'Panjar tidak ditemukan.');
+      p.unit_id = pk.r.unit_id; p.sub_key = pk.r.sub_key;
+    }
+    var jalur = lama ? lama.jalur : pk ? 'UP' : p.jalur; if (jalur !== 'UP' && jalur !== 'LS') throw galat_('VALIDATION', 'Pilih jalur pembayaran.', { jalur: 'Pilih UP atau LS.' });
+    var o = pos3_(p, m); o.tanggal = tgl_(p.tanggal, ta); o.uraian = teks_(p.uraian, 300); o.penerima = teks_(p.penerima, 120);
+    if (o.uraian.length < 5) f.uraian = 'Tulis uraian pembayaran.'; if (o.penerima.length < 3) f.penerima = 'Isi nama penerima.';
+    if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
+    o.bruto = uang_(p.bruto, 'bruto', 'Nilai bruto');
+    if (jalur === 'UP' && Number(K.BATAS_UP) > 0 && o.bruto > Number(K.BATAS_UP)) throw galat_('VALIDATION', 'Pembayaran UP ke satu penerima dibatasi ' + rupiah_(Number(K.BATAS_UP)) + '. Gunakan jalur LS.', { bruto: 'Melebihi batas ' + rupiah_(Number(K.BATAS_UP)) + '.' });
+    if (pk && o.tanggal < pk.r.tanggal) throw galat_('VALIDATION', 'Tanggal SPJ tidak boleh sebelum tanggal panjar.', { tanggal: 'Panjar cair ' + pk.r.tanggal + '.' });
+    var ada = {}, pajak = 0, rinci = (p.pajak || []).map(function (x) {
+      var j = DB.get('JENIS_PAJAK', x.id), v = Number(x.nilai); if (!j || (j.aktif === 'TIDAK' && !lama)) throw galat_('VALIDATION', 'Jenis pajak tidak tersedia.');
+      if (ada[x.id]) throw galat_('VALIDATION', j.nama + ' dipilih dua kali.'); ada[x.id] = 1;
+      if (!(v >= 0) || Math.round(v) !== v) throw galat_('VALIDATION', 'Nilai ' + j.nama + ' harus angka tanpa desimal.');
+      pajak += v; return { ta: ta, jenis_id: j.id, nama: j.nama, tarif: j.tarif, dasar: j.dasar, nilai: v };
+    });
+    if (pajak >= o.bruto) throw galat_('VALIDATION', 'Jumlah pajak harus lebih kecil daripada nilai bruto.', { bruto: 'Lebih kecil daripada pajaknya.' });
+    o.pajak = pajak; o.neto = o.bruto - pajak;
+    if (!lama && !p.yakin) {
+      var kembar = trxAktif_(ta).filter(function (t) { return t.jalur === jalur && t.tanggal === o.tanggal && t.sub_key === o.sub_key && String(t.akun) === o.akun && angka_(t.bruto) === o.bruto && String(t.penerima).toLowerCase() === o.penerima.toLowerCase(); })[0];
+      if (kembar) throw galat_('MUNGKIN_GANDA', 'Sudah ada ' + kembar.no_bukti + ' dengan tanggal, penerima, akun, dan nilai yang sama.');
+    }
+    var id = lama ? lama.id : uuid_();
+    if (lama) {
+      var beda = ['tanggal', 'unit_id', 'sub_key', 'akun', 'uraian', 'penerima', 'bruto', 'pajak'].filter(function (k) { return String(lama[k]) !== String(o[k]); }).map(function (k) { return k + ': ' + lama[k] + ' → ' + o[k]; });
+      o.diubah = nowIso_(); DB.update('TRANSAKSI', id, o); DB.hapusJika('TRANSAKSI_PAJAK', function (r) { return r.trx_id === id; });
+      logSibuk_(ctx, ta, 'ubah_trx', lama.no_bukti, beda.join('; '));
+    } else {
+      var b = jalur === 'UP' ? batchAktif_(ta) : null; if (jalur === 'UP' && !b) throw galat_('VALIDATION', 'UP tahun ' + ta + ' belum dibuka. Buka dulu di Revolving & GUP.');
+      var no = nomor_('TRANSAKSI', ta, K.FORMAT_KWITANSI, o.tanggal);
+      o.id = id; o.ta = ta; o.urut = no.urut; o.no_bukti = no.no; o.jalur = jalur; o.batch_id = b ? b.id : ''; o.status = jalur === 'UP' ? 'Belum GUP' : STATUS_LS[0]; o.pk_id = pk ? pk.r.id : ''; o.oleh = ctx.u.email; o.waktu = nowIso_();
+      DB.insert('TRANSAKSI', [o]); logSibuk_(ctx, ta, 'tambah_trx', o.no_bukti, jalur + ' ' + rupiah_(o.bruto) + ' · ' + o.penerima);
+    }
+    if (rinci.length) DB.insert('TRANSAKSI_PAJAK', rinci.map(function (r) { r.trx_id = id; return r; }));
+    if (pk) { var x2 = panjar_(ta).filter(function (x) { return x.r.id === pk.r.id; })[0]; if (x2.sisa < 0) throw galat_('VALIDATION', 'SPJ melebihi sisa panjar. Kelebihannya dicatat sebagai transaksi UP biasa.', { bruto: 'Sisa panjar ' + rupiah_(x2.sisa + o.bruto) + '.' }); }
+    return { id: id, no: lama ? lama.no_bukti : o.no_bukti };
+  });
+} };
+
+A['sibuk.trxBatal'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta) {
+    var t = ambilTa_('TRANSAKSI', p.id, ta, 'Transaksi'), al = alasan_(p.alasan);
+    if (t.balik_id || (t.status !== 'Belum GUP' && (t.jalur !== 'LS' || t.status === 'SP2D' || t.status === 'Batal'))) throw galat_('VALIDATION', 'Transaksi ini tidak dapat dibatalkan. Gunakan transaksi pembalik.');
+    DB.update('TRANSAKSI', t.id, { status: 'Batal', alasan: al, diubah: nowIso_() }); logSibuk_(ctx, ta, 'batal_trx', t.no_bukti, al); return { no: t.no_bukti };
+  });
+} };
+/** Koreksi transaksi final: baris baru bernilai negatif. UP → uang kembali ke kas, mengurangi GUP berikutnya. */
+A['sibuk.trxBalik'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta, m, K) {
+    var t = ambilTa_('TRANSAKSI', p.id, ta, 'Transaksi'), al = alasan_(p.alasan), tgl = tgl_(p.tanggal, ta);
+    if (t.balik_id) throw galat_('VALIDATION', 'Transaksi ini sudah dibalik atau merupakan pembalik.');
+    if (t.status !== 'Cair' && t.status !== 'SP2D') throw galat_('VALIDATION', 'Pembalik hanya untuk transaksi yang sudah cair atau SP2D.');
+    if (tgl < t.tanggal) throw galat_('VALIDATION', 'Tanggal pembalik tidak boleh sebelum transaksinya.', { tanggal: 'Paling awal ' + t.tanggal + '.' });
+    var no = nomor_('TRANSAKSI', ta, K.FORMAT_KWITANSI, tgl), b = batchAktif_(ta), id = uuid_();
+    DB.insert('TRANSAKSI', [{ id: id, ta: ta, urut: no.urut, no_bukti: no.no, tanggal: tgl, jalur: t.jalur, batch_id: t.jalur === 'UP' ? b.id : '', unit_id: t.unit_id, sub_key: t.sub_key, akun: t.akun, uraian: teks_('Pembalik ' + t.no_bukti + ': ' + t.uraian, 300), penerima: t.penerima, bruto: -angka_(t.bruto), pajak: -angka_(t.pajak), neto: -angka_(t.neto), status: t.jalur === 'UP' ? 'Belum GUP' : 'SP2D', balik_id: t.id, alasan: al, oleh: ctx.u.email, waktu: nowIso_() }]);
+    var pj = DB.all('TRANSAKSI_PAJAK').filter(function (r) { return r.trx_id === t.id; }).map(function (r) { return { trx_id: id, ta: ta, jenis_id: r.jenis_id, nama: r.nama, tarif: r.tarif, dasar: r.dasar, nilai: -angka_(r.nilai) }; });
+    if (pj.length) DB.insert('TRANSAKSI_PAJAK', pj);
+    DB.update('TRANSAKSI', t.id, { balik_id: id }); logSibuk_(ctx, ta, 'balik_trx', t.no_bukti + ' → ' + no.no, al); return { no: no.no };
+  });
+} };
+A['sibuk.lsStatus'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta) {
+    var t = ambilTa_('TRANSAKSI', p.id, ta, 'Transaksi'), s = String(p.status || ''), ref = teks_(p.no_ref, 60);
+    if (t.jalur !== 'LS' || STATUS_LS.indexOf(t.status) < 0) throw galat_('VALIDATION', 'Status hanya diubah untuk transaksi LS.');
+    if (t.status === 'SP2D') throw galat_('VALIDATION', 'Transaksi sudah SP2D dan tidak dapat diubah.');
+    if (STATUS_LS.indexOf(s) < 0) throw galat_('VALIDATION', 'Pilih status.', { status: 'Pilih status.' });
+    if (s === 'SP2D' && ref.length < 5) throw galat_('VALIDATION', 'Nomor SP2D wajib diisi.', { no_ref: 'Isi nomor SP2D.' });
+    DB.update('TRANSAKSI', t.id, { status: s, no_ref: ref || t.no_ref, diubah: nowIso_() }); logSibuk_(ctx, ta, 'status_ls', t.no_bukti, t.status + ' → ' + s + (ref ? ' (' + ref + ')' : '')); return { ok: 1 };
+  });
+} };
+
+// ---------------------- BUKTI (Drive privat) ----------------------
+A['sibuk.buktiUnggah'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  var ta = String(p.ta || ''), mime = String(p.mime || ''), data = String(p.data || ''), byte = Math.floor(data.length * 3 / 4);
+  if (!MIME_BOLEH[mime]) throw galat_('VALIDATION', 'Hanya PDF, JPG, atau PNG.', { berkas: 'Format tidak didukung.' });
+  if (!data || byte > MAKS_UNGGAH_BYTE + 3) throw galat_('VALIDATION', data ? 'Ukuran berkas maksimal 10 MB.' : 'Pilih berkas.', { berkas: data ? 'Maksimal 10 MB.' : 'Pilih berkas.' });
+  pastikanTaBuka_(ta);
+  var t0 = ambilTa_('TRANSAKSI', p.id, ta, 'Transaksi'), b = t0.batch_id ? DB.get('BATCH_UP', t0.batch_id) : null, nama = String(t0.no_bukti).replace(/[^A-Za-z0-9]+/g, '-') + '.' + MIME_BOLEH[mime];
+  var folder = anakFolder_(anakFolder_(DriveApp.getFolderById(prop_('SIBUK_FOLDER_ID')), 'TA ' + ta), b ? b.kode : 'LS');
+  var file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, nama)), buang = '';
+  try {
+    kunci_(function () {
+      pastikanTaBuka_(ta);
+      var t = ambilTa_('TRANSAKSI', p.id, ta, 'Transaksi');
+      if (t.file_id && (t.status === 'Cair' || t.status === 'Proses GUP' || t.status === 'SP2D')) throw galat_('VALIDATION', 'Bukti transaksi berstatus ' + t.status + ' tidak dapat diganti.');
+      buang = t.file_id; DB.update('TRANSAKSI', t.id, { file_id: file.getId(), file_nama: nama, file_mime: mime }); logSibuk_(ctx, ta, 'unggah_bukti', t.no_bukti, buang ? 'Mengganti bukti lama' : nama);
+    });
+  } catch (e) { try { file.setTrashed(true); } catch (x) { } throw e; }
+  if (buang) try { DriveApp.getFileById(buang).setTrashed(true); } catch (x) { }
+  return { nama: nama };
+} };
+A['sibuk.buktiAmbil'] = { roles: SIBUK_ROLES, fn: function (ctx, p) {
+  var t = DB.get('TRANSAKSI', p.id); if (!t || !t.file_id) throw galat_('NOT_FOUND', 'Bukti belum diunggah.');
+  return { nama: t.file_nama, mime: t.file_mime, data: Utilities.base64Encode(DriveApp.getFileById(t.file_id).getBlob().getBytes()) };
+} };
+
+// ---------------------- PANJAR KERJA ----------------------
+A['sibuk.pkSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta, m, K) {
+    var b = batchAktif_(ta), f = {}; if (!b) throw galat_('VALIDATION', 'UP tahun ' + ta + ' belum dibuka. Buka dulu di Revolving & GUP.');
+    var o = pos3_(p, m); o.tanggal = tgl_(p.tanggal, ta); o.uraian = teks_(p.uraian, 300); o.penerima = teks_(p.penerima, 120);
+    if (o.uraian.length < 5) f.uraian = 'Tulis keperluan panjar.'; if (o.penerima.length < 3) f.penerima = 'Isi nama penerima.';
+    if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
+    o.nilai = uang_(p.nilai, 'nilai', 'Nilai panjar');
+    if (!p.yakin && barisTa_('PANJAR', ta).some(function (x) { return x.batal !== 'YA' && x.tanggal === o.tanggal && x.sub_key === o.sub_key && angka_(x.nilai) === o.nilai && String(x.penerima).toLowerCase() === o.penerima.toLowerCase(); })) throw galat_('MUNGKIN_GANDA', 'Sudah ada panjar dengan tanggal, penerima, kegiatan, dan nilai yang sama.');
+    var no = nomor_('PANJAR', ta, K.FORMAT_PK, o.tanggal);
+    o.id = uuid_(); o.ta = ta; o.urut = no.urut; o.no_pk = no.no; o.batch_id = b.id; o.kembali = 0; o.batas_spj = hariKerja_(o.tanggal, Number(K.HARI_SPJ) || 0, libur_(K.LIBUR)); o.batal = ''; o.oleh = ctx.u.email; o.waktu = nowIso_();
+    DB.insert('PANJAR', [o]); logSibuk_(ctx, ta, 'tambah_pk', o.no_pk, rupiah_(o.nilai) + ' · ' + o.penerima); return { no: o.no_pk, batas: o.batas_spj };
+  });
+} };
+A['sibuk.pkKembali'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta) {
+    var r = ambilTa_('PANJAR', p.id, ta, 'Panjar'), v = uang_(p.nilai, 'nilai', 'Uang kembali'), x = panjar_(ta).filter(function (y) { return y.r.id === r.id; })[0];
+    if (v > x.sisa) throw galat_('VALIDATION', 'Uang kembali melebihi sisa panjar ' + rupiah_(x.sisa) + '.', { nilai: 'Maksimal ' + rupiah_(x.sisa) + '.' });
+    DB.update('PANJAR', r.id, { kembali: angka_(r.kembali) + v }); logSibuk_(ctx, ta, 'kembali_pk', r.no_pk, rupiah_(v)); return { ok: 1 };
+  });
+} };
+A['sibuk.pkBatal'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta) {
+    var r = ambilTa_('PANJAR', p.id, ta, 'Panjar'), al = alasan_(p.alasan), x = panjar_(ta).filter(function (y) { return y.r.id === r.id; })[0];
+    if (r.batal === 'YA') throw galat_('VALIDATION', 'Panjar sudah dibatalkan.');
+    if (x.spj || angka_(r.kembali)) throw galat_('VALIDATION', 'Panjar yang sudah ada SPJ atau uang kembali tidak dapat dibatalkan.');
+    DB.update('PANJAR', r.id, { batal: 'YA', alasan: al }); logSibuk_(ctx, ta, 'batal_pk', r.no_pk, al); return { ok: 1 };
+  });
+} };
+
+// ---------------------- GUP ----------------------
+A['sibuk.gupAjukan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta, m, K) {
+    var ids = p.ids || [], ada = {}, tot = 0, tgl = tgl_(p.tanggal, ta), b = batchAktif_(ta);
+    if (!ids.length) throw galat_('VALIDATION', 'Pilih bukti yang akan diajukan.');
+    var L = ids.map(function (id) { var t = ambilTa_('TRANSAKSI', id, ta, 'Transaksi'); if (ada[id]) throw galat_('VALIDATION', 'Bukti ' + t.no_bukti + ' dikirim dua kali.'); ada[id] = 1; if (t.jalur !== 'UP' || t.status !== 'Belum GUP') throw galat_('VALIDATION', t.no_bukti + ' tidak berstatus Belum GUP. Muat ulang halaman.'); if (t.tanggal > tgl) throw galat_('VALIDATION', 'Tanggal pengajuan tidak boleh sebelum ' + t.no_bukti + '.', { tanggal: 'Ada bukti bertanggal ' + t.tanggal + '.' }); tot += angka_(t.bruto); return t; });
+    var tanpa = L.filter(function (t) { return !t.file_id && !t.balik_id; });
+    if (K.WAJIB_BUKTI === 'YA' && tanpa.length) throw galat_('VALIDATION', tanpa.length + ' transaksi belum punya pindaian bukti: ' + tanpa.slice(0, 3).map(function (t) { return t.no_bukti; }).join(', ') + (tanpa.length > 3 ? ', …' : '') + '.');
+    if (!(tot > 0)) throw galat_('VALIDATION', 'Total pengajuan harus lebih dari nol.');
+    var no = nomor_('PENGAJUAN_GUP', ta, K.FORMAT_GUP, tgl), g = { id: uuid_(), ta: ta, urut: no.urut, no_gup: no.no, tanggal: tgl, batch_id: b ? b.id : '', jumlah: L.length, total: tot, status: 'Proses', oleh: ctx.u.email, waktu: nowIso_() };
+    DB.insert('PENGAJUAN_GUP', [g]); L.forEach(function (t) { DB.update('TRANSAKSI', t.id, { status: 'Proses GUP', gup_id: g.id }); });
+    logSibuk_(ctx, ta, 'ajukan_gup', g.no_gup, L.length + ' bukti, ' + rupiah_(tot)); return { id: g.id, no: g.no_gup };
+  });
+} };
+A['sibuk.gupCair'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta) {
+    var g = ambilTa_('PENGAJUAN_GUP', p.id, ta, 'Pengajuan GUP'), tgl = tgl_(p.tanggal, ta), ref = teks_(p.no_sp2d, 60), b = batchAktif_(ta);
+    if (g.status !== 'Proses') throw galat_('VALIDATION', 'Pengajuan ini berstatus ' + g.status + '.');
+    if (tgl < g.tanggal) throw galat_('VALIDATION', 'Tanggal cair tidak boleh sebelum tanggal pengajuan.', { tanggal: 'Diajukan ' + g.tanggal + '.' });
+    DB.update('PENGAJUAN_GUP', g.id, { status: 'Cair', tgl_cair: tgl, no_sp2d: ref });
+    trxAktif_(ta).forEach(function (t) { if (t.gup_id === g.id) DB.update('TRANSAKSI', t.id, { status: 'Cair' }); });
+    if (b) DB.update('BATCH_UP', b.id, { tgl_tutup: tgl });
+    var n = bukaBatch_(ta, tgl); logSibuk_(ctx, ta, 'cair_gup', g.no_gup, rupiah_(angka_(g.total)) + ' · batch ' + n.kode); return { kode: n.kode };
+  });
+} };
+A['sibuk.gupBatal'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta) {
+    var g = ambilTa_('PENGAJUAN_GUP', p.id, ta, 'Pengajuan GUP'), al = alasan_(p.alasan);
+    if (g.status !== 'Proses') throw galat_('VALIDATION', 'Pengajuan ini berstatus ' + g.status + '.');
+    DB.update('PENGAJUAN_GUP', g.id, { status: 'Batal', alasan: al }); trxAktif_(ta).forEach(function (t) { if (t.gup_id === g.id) DB.update('TRANSAKSI', t.id, { status: 'Belum GUP', gup_id: '' }); });
+    logSibuk_(ctx, ta, 'batal_gup', g.no_gup, al); return { ok: 1 };
+  });
+} };
+
+// ---------------------- MUTASI PAGU ----------------------
+A['sibuk.mutasiSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta, m) {
+    var o = pos3_({ unit_id: p.dari, sub_key: p.sub_key, akun: p.akun }, m), ke = DB.get('MASTER_UNIT', p.ke), v = uang_(p.nilai, 'nilai', 'Nilai mutasi'), al = alasan_(p.alasan);
+    if (!ke || ke.aktif === 'TIDAK') throw galat_('VALIDATION', 'Pilih unit tujuan.', { ke: 'Pilih unit tujuan.' });
+    if (String(ke.id) === o.unit_id) throw galat_('VALIDATION', 'Unit tujuan harus berbeda.', { ke: 'Pilih unit lain.' });
+    DB.insert('MUTASI_PAGU', [{ id: uuid_(), ta: ta, sub_key: o.sub_key, akun: o.akun, dari_unit: o.unit_id, ke_unit: ke.id, nilai: v, alasan: al, oleh: ctx.u.email, waktu: nowIso_() }]);
+    logSibuk_(ctx, ta, 'mutasi_pagu', o.sub_key + ' ' + o.akun, DB.get('MASTER_UNIT', o.unit_id).nama + ' → ' + ke.nama + ' ' + rupiah_(v) + ' · ' + al); return { ok: 1 };
+  });
+} };
+
+// ---------------------- PENGATURAN ----------------------
+A['sibuk.konfSimpan'] = { roles: [ROLES.SUPERADMIN], tulis: true, fn: function (ctx, p) {
+  var kv = p.kv || {}, f = {}, sah = {}; KONF_SIBUK.forEach(function (r) { if (kv[r[0]] !== undefined) sah[r[0]] = teks_(kv[r[0]], r[0] === 'LIBUR' ? 2000 : 120); });
+  var bulat = function (k, a, b, kosong) { if (sah[k] === undefined || (kosong && sah[k] === '')) return; var n = Number(sah[k]); if (sah[k] === '' || Math.round(n) !== n || n < a || n > b) f[k] = 'Isi angka ' + a + ' sampai ' + String(b).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '.'; };
+  bulat('KAS_UP_AWAL', 1, 1e11); bulat('BATAS_UP', 0, 1e11, true); bulat('HARI_SPJ', 1, 90); bulat('AMBANG_KUNING', 1, 100); bulat('AMBANG_MERAH', 1, 100);
+  if (sah.WAJIB_BUKTI !== undefined && ['YA', 'TIDAK'].indexOf(sah.WAJIB_BUKTI) < 0) f.WAJIB_BUKTI = 'Pilih salah satu.';
+  ['FORMAT_KWITANSI', 'FORMAT_PK', 'FORMAT_GUP'].forEach(function (k) { if (sah[k] !== undefined && (sah[k].indexOf('{no}') < 0 || sah[k].indexOf('{ta}') < 0)) f[k] = 'Harus memuat {no} dan {ta}.'; });
+  if (sah.LIBUR) { var salah = sah.LIBUR.split(/[\s,;]+/).filter(function (x) { return x && !/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(x); }); if (salah.length) f.LIBUR = 'Format tanggal salah: ' + salah.slice(0, 3).join(', ') + '. Contoh 2027-01-01.'; }
+  if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
+  return kunci_(function () {
+    var lama = konf_(), ubah = Object.keys(sah).filter(function (k) { return lama[k] !== sah[k]; });
+    ubah.forEach(function (k) { if (DB.get('KONFIGURASI', k, 'key')) DB.update('KONFIGURASI', k, { value: sah[k] }, 'key'); else DB.insert('KONFIGURASI', [{ key: k, value: sah[k] }]); });
+    if (ubah.length) logSibuk_(ctx, '', 'ubah_pengaturan', ubah.length + ' pengaturan', ubah.map(function (k) { return k + ': ' + (lama[k] || '(kosong)') + ' → ' + (sah[k] || '(kosong)'); }).join('; '));
+    return { ubah: ubah.length };
+  });
+} };
+/** Jenis pajak. Mengubah tarif hanya berlaku untuk transaksi baru; tarif lama tersimpan di tiap transaksi. */
+A['sibuk.pajakSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  var items = (Array.isArray(p.items) ? p.items : [p]).slice(0, 30).map(function (x) {
+    var f = {}, t = Number(String(x.tarif).replace(',', '.')), o = { id: teks_(x.id, 20), nama: teks_(x.nama, 80), tarif: t, dasar: String(x.dasar || ''), keterangan: teks_(x.keterangan, 200), aktif: x.aktif === 'TIDAK' ? 'TIDAK' : 'YA', updated_at: nowIso_() };
+    if (o.nama.length < 3) f.nama = 'Isi nama pajak.'; if (!(t > 0 && t <= 100) || String(x.tarif).trim() === '') f.tarif = 'Isi 0,01 sampai 100.'; if (['PPN', 'DPP', 'BRUTO'].indexOf(o.dasar) < 0) f.dasar = 'Pilih dasar hitung.';
+    if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f); return o;
+  });
+  return kunci_(function () {
+    items.forEach(function (o) {
+      if (DB.all('JENIS_PAJAK').some(function (r) { return String(r.nama).toLowerCase() === o.nama.toLowerCase() && String(r.id) !== o.id; })) throw galat_('VALIDATION', 'Nama pajak sudah ada: ' + o.nama + '.', { nama: 'Sudah dipakai.' });
+      var l = o.id ? DB.get('JENIS_PAJAK', o.id) : null; if (o.id && !l) throw galat_('NOT_FOUND', 'Jenis pajak tidak ditemukan.');
+      if (l) { logSibuk_(ctx, '', 'ubah_pajak', o.nama, 'Tarif ' + l.tarif + '% → ' + o.tarif + '% · dasar ' + l.dasar + ' → ' + o.dasar + ' · ' + (o.aktif === 'YA' ? 'aktif' : 'nonaktif')); DB.update('JENIS_PAJAK', o.id, o); }
+      else { o.id = idPendek_(); DB.insert('JENIS_PAJAK', [o]); logSibuk_(ctx, '', 'tambah_pajak', o.nama, o.tarif + '% · dasar ' + o.dasar); }
+    });
+    return { n: items.length };
+  });
+} };
+
+return {doPost: doPost, doGet: doGet, setupAppEnvironment: setupAppEnvironment, pasangTrigger: pasangTrigger, resetSandiSuperAdmin: resetSandiSuperAdmin, bersihkanCache: bersihkanCache, jalankanBulanan: jalankanBulanan, pemicuHangat: pemicuHangat, hashPass_: hashPass_, pindaiMigrasiV1: pindaiMigrasiV1, migrasiDariV1: migrasiDariV1, APP_VERSION: APP_VERSION, MAP_AWAL: MAP_AWAL, BIDANG_SIBUK: BIDANG_SIBUK};
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = SimonaBackend; else root.SimonaBackend = SimonaBackend;
 })(this);

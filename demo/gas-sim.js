@@ -34,14 +34,22 @@
     opsi = opsi || {};
     var st = { sheets: {}, props: {}, cache: {}, drive: {}, idN: 1 }, hitung = { baca: 0, tulis: 0, eksekusi: 0 }, LOG = [];
     if (opsi.state) { var s0 = opsi.state; st.sheets = s0.sheets || {}; st.props = s0.props || {}; st.drive = s0.drive || {}; st.idN = s0.idN || 1; }
+    /** opsi.ketat: tiru Google Sheets yang mengubah teks mirip angka/tanggal menjadi angka/Date bila sel tidak berformat teks (dan angka menjadi teks bila berformat teks). */
+    function konversi(x, teks) {
+      if (teks) return typeof x === 'number' ? String(x) : x;
+      if (typeof x !== 'string') return x;
+      if (/^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(x) && isFinite(Number(x))) return Number(x);
+      var m = x.match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], m[2] - 1, +m[3]) : x;
+    }
     function nid(p) { return (p || 'id') + (st.idN++) + uuid().slice(0, 8).replace(/-/g, ''); }
 
     // ---------- Spreadsheet ----------
     function Range(sh, r, c, nr, nc) { this.sh = sh; this.r = r; this.c = c; this.nr = nr; this.nc = nc; }
     Range.prototype.getValues = function () { hitung.baca++; var d = this.sh.d, out = []; for (var i = 0; i < this.nr; i++) { var row = d[this.r - 1 + i] || [], o = []; for (var j = 0; j < this.nc; j++) { var v = row[this.c - 1 + j]; o.push(v === undefined || v === null ? '' : salin(v)); } out.push(o); } return out; };
-    Range.prototype.setValues = function (v) { hitung.tulis++; if (v.length !== this.nr || (v[0] && v[0].length !== this.nc)) throw new Error('Ukuran data tidak cocok dengan rentang (' + v.length + 'x' + (v[0] || []).length + ' vs ' + this.nr + 'x' + this.nc + ')'); var d = this.sh.d; for (var i = 0; i < this.nr; i++) { var ri = this.r - 1 + i; d[ri] = d[ri] || []; for (var j = 0; j < this.nc; j++) { var x = v[i][j]; if (typeof x === 'string' && x[0] === "'") x = x.slice(1); d[ri][this.c - 1 + j] = x; } } return this; };
+    Range.prototype.setValues = function (v) { hitung.tulis++; if (v.length !== this.nr || (v[0] && v[0].length !== this.nc)) throw new Error('Ukuran data tidak cocok dengan rentang (' + v.length + 'x' + (v[0] || []).length + ' vs ' + this.nr + 'x' + this.nc + ')'); var d = this.sh.d; for (var i = 0; i < this.nr; i++) { var ri = this.r - 1 + i; d[ri] = d[ri] || []; for (var j = 0; j < this.nc; j++) { var x = v[i][j]; if (typeof x === 'string' && x[0] === "'") x = x.slice(1); else if (opsi.ketat) x = konversi(x, (st.sheets[this.sh.ss.id][this.sh.name].teks || {})[this.c + j]); d[ri][this.c - 1 + j] = x; } } return this; };
     Range.prototype.clearContent = function () { var d = this.sh.d; for (var i = 0; i < this.nr; i++) { var row = d[this.r - 1 + i]; if (row) for (var j = 0; j < this.nc; j++) row[this.c - 1 + j] = ''; } return this; };
-    ['setNumberFormat', 'setFontWeight', 'setBackground', 'setFontColor'].forEach(function (m) { Range.prototype[m] = function () { return this; }; });
+    Range.prototype.setNumberFormat = function (f) { var t = st.sheets[this.sh.ss.id][this.sh.name]; t.teks = t.teks || {}; for (var j = 0; j < this.nc; j++) t.teks[this.c + j] = f === '@' ? 1 : 0; return this; };
+    ['setFontWeight', 'setBackground', 'setFontColor'].forEach(function (m) { Range.prototype[m] = function () { return this; }; });
     function Sheet(ss, name) { this.ss = ss; this.name = name; if (!st.sheets[ss.id][name]) st.sheets[ss.id][name] = { d: [], max: 1000 }; }
     Object.defineProperty(Sheet.prototype, 'd', { get: function () { return st.sheets[this.ss.id][this.name].d; } });
     Sheet.prototype.getName = function () { return this.name; };

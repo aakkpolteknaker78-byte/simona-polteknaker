@@ -8,7 +8,7 @@
   var DEMO = !!CFG.USE_MOCK || /[?&]demo=1/.test(location.search) || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(CFG.GAS_API_URL || '');
   var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var BLN3 = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  var R_SA = 'Super Admin', R_OP = 'Operator', R_PIM = 'Pimpinan', R_SEK = 'Sekretaris', R_PK = 'Pengelola Keuangan';
+  var R_SA = 'Super Admin', R_OP = 'Operator', R_PIM = 'Pimpinan', R_SEK = 'Sekretaris', R_PK = 'Pengelola Keuangan', R_PKA = 'Pengelola Keuangan AAKK';
   var JENIS = [['CMS', 'Bukti Transfer CMS', 'bi-receipt'], ['PAJAK', 'SSE dan Bukti Setor Pajak', 'bi-bank'], ['SBM', 'SBM', 'bi-file-earmark-text'], ['SP2D', 'SP2D', 'bi-cash-stack'], ['BARJAS', 'Dokumen Barjas', 'bi-folder2-open'], ['PERSEDIAAN', 'Persediaan', 'bi-box-seam'], ['LPJ', 'LPJ', 'bi-clipboard-check']];
   var JENIS_NAMA = {}; JENIS.forEach(function (j) { JENIS_NAMA[j[0]] = j[1]; });
 
@@ -91,7 +91,7 @@
 
   // ============================ API (turbo2 §4.1) ============================
   var BACA = {};
-  'auth.boot dash.data dash.detil keg.list dok.list dok.ambil imp.riwayat set.users set.map set.umum lap.rekap'.split(' ').forEach(function (a) { BACA[a] = 1; });
+  'auth.boot dash.data dash.detil keg.list dok.list dok.ambil imp.riwayat set.users set.map set.umum lap.rekap sibuk.data sibuk.kas sibuk.log sibuk.buktiAmbil'.split(' ').forEach(function (a) { BACA[a] = 1; });
   function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
   ApiError.prototype = Object.create(Error.prototype);
   var API = {
@@ -205,7 +205,7 @@
       var self = this, f = function () { daftar.forEach(function (x) { var k = self.kunci(x[0], x[1]); if (!self.c[k] && !self.inflight[k]) self._jaringan(x[0], x[1] || {}, k, true); }); };
       if (segera) f(); else if (window.requestIdleCallback) requestIdleCallback(f, { timeout: 2500 }); else setTimeout(f, 900);
     },
-    simpanSesi: debounce(function () { if (!Sesi.uid) return; try { var o = {}; Object.keys(Data.c).filter(function (k) { return k.indexOf('dok.ambil') !== 0 && k.indexOf('lap.') !== 0; }).sort(function (a, b) { return Data.c[b].t - Data.c[a].t; }).slice(0, 20).forEach(function (k) { o[k] = Data.c[k]; }); sessionStorage.setItem('swr_' + Sesi.uid, JSON.stringify(o)); } catch (e) { } }, 1200),
+    simpanSesi: debounce(function () { if (!Sesi.uid) return; try { var o = {}; Object.keys(Data.c).filter(function (k) { return k.indexOf('dok.ambil') !== 0 && k.indexOf('sibuk.') !== 0 && k.indexOf('lap.') !== 0; }).sort(function (a, b) { return Data.c[b].t - Data.c[a].t; }).slice(0, 20).forEach(function (k) { o[k] = Data.c[k]; }); sessionStorage.setItem('swr_' + Sesi.uid, JSON.stringify(o)); } catch (e) { } }, 1200),
     pulihkanSesi: function () { try { var o = JSON.parse(sessionStorage.getItem('swr_' + Sesi.uid) || '{}'); Object.keys(o).forEach(function (k) { o[k].basi = true; Data.c[k] = o[k]; }); } catch (e) { } }
   };
   function Q(a, p, o) { return Data.ambil(a, p, o); }
@@ -223,9 +223,11 @@
     berakhir: function (pesan) { if (!this.uid && !API.token) return; this.hapus(); Modal.tumpuk.slice().forEach(function (m) { m.tutup(); }); Login.tampil(); toast(pesan || 'Sesi berakhir. Silakan masuk kembali.', 'warn'); },
     adalah: function (r) { return this.me && this.me.role === r; },
     /* peran hanya-baca (tidak mengisi data): Pimpinan, Sekretaris, Pengelola Keuangan */
-    bacaSaja: function () { return this.adalah(R_PIM) || this.adalah(R_SEK) || this.adalah(R_PK); },
+    bacaSaja: function () { return this.adalah(R_PIM) || this.adalah(R_SEK) || this.adalah(R_PK) || this.adalah(R_PKA); },
     /* boleh mengimpor laporan (Import Database) */
-    bolehImpor: function () { return this.adalah(R_SA) || this.adalah(R_PK); }
+    bolehImpor: function () { return this.adalah(R_SA) || this.adalah(R_PK) || this.adalah(R_PKA); },
+    /* SIBUK: modul keuangan AAKK (server tetap memeriksa setiap permintaan) */
+    bolehSibuk: function () { return this.adalah(R_SA) || this.adalah(R_PKA); }
   };
   var HST = {};   // state filter per halaman (dipertahankan saat pindah menu)
 
@@ -235,6 +237,7 @@
       var me = Sesi.me, b = Sesi.boot || {}, app = b.app || {};
       var nav = '<div class="grp">Utama</div>' + link('beranda', 'bi-grid-1x2', 'Beranda') + link('kegiatan', 'bi-journal-text', 'Catatan Kegiatan') +
         '<div class="grp">Berkas Pendukung</div>' + JENIS.map(function (j) { return link('berkas/' + j[0], j[2], j[1]); }).join('') +
+        (Sesi.bolehSibuk() ? '<div class="grp">SIBUK · Keuangan AAKK</div>' + link('sibuk', 'bi-wallet2', 'Dashboard SIBUK') + link('sibuk/trx', 'bi-receipt-cutoff', 'Transaksi') + link('sibuk/pk', 'bi-cash-coin', 'Panjar Kerja') + link('sibuk/gup', 'bi-arrow-repeat', 'Revolving & GUP') + link('sibuk/pagu', 'bi-pie-chart', 'Pagu Unit') + link('sibuk/atur', 'bi-sliders2', 'Pengaturan SIBUK') : '') +
         (Sesi.bolehImpor() || me.role === R_SA ? '<div class="grp">Administrasi</div>' + (Sesi.bolehImpor() ? link('import', 'bi-cloud-arrow-up', 'Import Database') : '') + (me.role === R_SA ? link('pengaturan', 'bi-gear', 'Pengaturan') : '') : '') +
         '<div class="grp">Akun</div><button type="button" data-act="sandi"><i class="bi bi-key"></i>Ganti sandi</button><button type="button" data-act="keluar"><i class="bi bi-box-arrow-right"></i>Logout</button>';
       function link(h, ic, t) { return '<a href="#/' + h + '" data-nav="' + h + '"><i class="bi ' + ic + '"></i><span>' + esc(t) + '</span></a>'; }
@@ -821,10 +824,10 @@
   }
   var CACHE_BERKAS = {};
   function pratinjau(d) {
-    var m = Modal.buka({ judul: d.nama_file, sub: JENIS_NAMA[d.jenis] + ' · ' + (d.sub_key || d.bidang) + ' · ' + BULAN[d.bulan - 1] + ' ' + d.ta, ikon: /^image/.test(d.mime) ? 'bi-file-earmark-image' : 'bi-file-earmark-pdf', lebar: 920,
+    var m = Modal.buka({ judul: d.nama_file, sub: d.sub || JENIS_NAMA[d.jenis] + ' · ' + (d.sub_key || d.bidang) + ' · ' + BULAN[d.bulan - 1] + ' ' + d.ta, ikon: /^image/.test(d.mime) ? 'bi-file-earmark-image' : 'bi-file-earmark-pdf', lebar: 920,
       isi: '<div class="pdfv" id="pvIsi"><div style="color:#fff;display:flex;gap:10px;align-items:center;align-self:center"><span class="spin"></span>Memuat pratinjau…</div></div>',
       kaki: '<span class="sp">' + esc(d.keterangan || '') + '</span><button class="btn" id="pvDrive" disabled><i class="bi bi-google"></i>Buka di Drive</button><button class="btn btn-p" id="pvUnduh" disabled><i class="bi bi-download"></i>Unduh</button>' });
-    var ambil = CACHE_BERKAS[d.id] ? Promise.resolve(CACHE_BERKAS[d.id]) : API.panggil('dok.ambil', { id: d.id }).then(function (r) { var ks = Object.keys(CACHE_BERKAS); if (ks.length > 4) delete CACHE_BERKAS[ks[0]]; CACHE_BERKAS[d.id] = r; return r; });
+    var ambil = CACHE_BERKAS[d.id] ? Promise.resolve(CACHE_BERKAS[d.id]) : API.panggil(d.aksi || 'dok.ambil', { id: d.id }).then(function (r) { var ks = Object.keys(CACHE_BERKAS); if (ks.length > 4) delete CACHE_BERKAS[ks[0]]; CACHE_BERKAS[d.id] = r; return r; });
     ambil.then(function (r) {
       var blob = b64keBlob(r.data, r.mime), url = URL.createObjectURL(blob), box = $('#pvIsi', m.el);
       if (!box) return;
@@ -844,7 +847,7 @@
 
   // ============================ HALAMAN: IMPORT (Super Admin) ============================
   Router.daftar('import', {
-    roles: [R_SA, R_PK], judul: ['Import Database', 'Laporan SAKTI GLP039, realisasi historis, dan RPD'], kerangka: 'tabel',
+    roles: [R_SA, R_PK, R_PKA], judul: ['Import Database', 'Laporan SAKTI GLP039, realisasi historis, dan RPD'], kerangka: 'tabel',
     muat: function () { return [['imp.riwayat', {}], ['dash.data', {}]]; },
     render: function (ctx) {
       xlsx().catch(function () { });   // muat SheetJS di latar
@@ -948,7 +951,7 @@
         }
         function gambarPengguna(box) {
           var q = st.cari.toLowerCase(), L = users.filter(function (u) { return !q || (u.nama + ' ' + u.email + ' ' + u.unit + ' ' + u.role + ' ' + u.bidang).toLowerCase().indexOf(q) >= 0; });
-          var rc = { 'Super Admin': 'info', 'Operator': '', 'Pimpinan': 'warn', 'Sekretaris': 'warn', 'Pengelola Keuangan': 'ok' };
+          var rc = { 'Super Admin': 'info', 'Operator': '', 'Pimpinan': 'warn', 'Sekretaris': 'warn', 'Pengelola Keuangan': 'ok', 'Pengelola Keuangan AAKK': 'ok' };
           box.innerHTML = '<section class="card panel"><div class="panel-h"><h3><i class="bi bi-person-gear"></i>Daftar Pengguna &amp; Hak Akses</h3><span class="pill">' + users.length + ' pengguna</span><span class="sp"></span><div class="ico-inp" style="width:min(260px,100%)"><i class="bi bi-search"></i><input class="inp" style="min-height:36px" type="search" id="uCari" placeholder="Cari nama, email, unit…" value="' + esc(st.cari) + '"></div><button class="btn btn-sm btn-g" data-u="tambah"><i class="bi bi-person-plus"></i>Tambah pengguna</button></div>' +
             '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Nama &amp; jabatan</th><th>Email</th><th>Peran</th><th>Bidang</th><th>Unit</th><th>Status</th><th>Login terakhir</th><th class="r">Aksi</th></tr></thead><tbody>' +
             L.map(function (u) { return '<tr><td><b>' + esc(u.nama) + '</b><small>' + esc(u.jabatan) + '</small></td><td>' + esc(u.email) + '</td><td><span class="pill ' + (rc[u.role] || '') + '">' + esc(u.role) + '</span></td><td>' + esc(u.bidang) + '</td><td>' + (u.unit ? '<span class="pill">' + esc(u.unit) + '</span>' : '-') + '</td><td><span class="pill dot ' + (u.aktif === 'YA' ? 'ok' : 'bad') + '">' + (u.aktif === 'YA' ? 'Aktif' : 'Nonaktif') + '</span></td><td>' + (u.last_login ? tglId(u.last_login) : '<span class="muted">Belum pernah</span>') + '</td><td><div class="aksi"><button class="btn btn-sm btn-ic" data-u="ubah" data-id="' + u.id + '" title="Ubah" aria-label="Ubah ' + esc(u.nama) + '"><i class="bi bi-pencil"></i></button><button class="btn btn-sm btn-ic" data-u="reset" data-id="' + u.id + '" title="Reset sandi" aria-label="Reset sandi ' + esc(u.nama) + '"><i class="bi bi-key"></i></button></div></td></tr>'; }).join('') +
@@ -1025,11 +1028,11 @@
     var m = Modal.buka({ judul: baru ? 'Tambah pengguna' : 'Ubah pengguna', ikon: 'bi-person-gear', lebar: 680,
       isi: '<form id="fUsr" novalidate><div class="g2f"><div class="fld"><label class="lbl" for="usNm">Nama lengkap</label><input class="inp" id="usNm" name="nama" value="' + esc(u.nama || '') + '"></div><div class="fld"><label class="lbl" for="usJb">Jabatan</label><input class="inp" id="usJb" name="jabatan" value="' + esc(u.jabatan || '') + '"></div></div>' +
         '<div class="fld"><label class="lbl" for="usEm">Email (untuk login)</label><input class="inp" id="usEm" name="email" type="email" value="' + esc(u.email || '') + '" autocomplete="off"></div>' +
-        '<div class="g2f"><div class="fld"><label class="lbl" for="usRl">Peran</label><select class="sel" id="usRl" name="role">' + opsi([R_SA, R_OP, R_PIM, R_SEK, R_PK], u.role) + '</select></div><div class="fld"><label class="lbl" for="usBd">Bidang</label><select class="sel" id="usBd" name="bidang">' + opsi(Sesi.boot.bidang, u.bidang, 'Semua bidang') + '</select><span class="hint" id="usHint"></span></div>' +
+        '<div class="g2f"><div class="fld"><label class="lbl" for="usRl">Peran</label><select class="sel" id="usRl" name="role">' + opsi([R_SA, R_OP, R_PIM, R_SEK, R_PK, R_PKA], u.role) + '</select></div><div class="fld"><label class="lbl" for="usBd">Bidang</label><select class="sel" id="usBd" name="bidang">' + opsi(Sesi.boot.bidang, u.bidang, 'Semua bidang') + '</select><span class="hint" id="usHint"></span></div>' +
         '<div class="fld"><label class="lbl" for="usUn">Unit</label><input class="inp" id="usUn" name="unit" list="dlUnit" value="' + esc(u.unit || '') + '" placeholder="AAKK / Subbag Umum / Prodi K3 / Prodi RI / Prodi MSDM"><datalist id="dlUnit"><option>AAKK<option>Subbag Umum<option>Prodi K3<option>Prodi RI<option>Prodi MSDM<option>Unit Penunjang</datalist></div><div class="fld"><label class="lbl" for="usAk">Status</label><select class="sel" id="usAk" name="aktif">' + opsi([['YA', 'Aktif'], ['TIDAK', 'Nonaktif']], u.aktif) + '</select></div></div>' +
         (baru ? '<div class="note"><i class="bi bi-info-circle"></i><div>Sandi awal dibuat otomatis dan ditampilkan sekali setelah disimpan.</div></div>' : '<div class="note"><i class="bi bi-info-circle"></i><div>Perubahan peran, bidang, atau status mengakhiri sesi aktif pengguna ini.</div></div>') + '</form>',
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn btn-p" id="usSave"><i class="bi bi-save"></i>Simpan</button>' });
-    var form = $('#fUsr', m.el), rl = $('#usRl', m.el), hint = function () { $('#usHint', m.el).textContent = rl.value === R_OP ? 'Melihat dan mengisi data semua bidang; bidang utama wajib diisi.' : (rl.value === R_PIM || rl.value === R_SEK) ? 'Hanya lihat; dapat melihat semua bidang tanpa mengisi data.' : rl.value === R_PK ? 'Melihat semua bidang dan dapat mengimpor laporan SAKTI, historis, dan RPD.' : 'Super Admin melihat semua bidang.'; };
+    var form = $('#fUsr', m.el), rl = $('#usRl', m.el), hint = function () { $('#usHint', m.el).textContent = rl.value === R_OP ? 'Melihat dan mengisi data semua bidang; bidang utama wajib diisi.' : (rl.value === R_PIM || rl.value === R_SEK) ? 'Hanya lihat; dapat melihat semua bidang tanpa mengisi data.' : rl.value === R_PKA ? 'Melihat semua bidang, mengimpor laporan, dan membuka modul SIBUK.' : rl.value === R_PK ? 'Melihat semua bidang dan dapat mengimpor laporan SAKTI, historis, dan RPD.' : 'Super Admin melihat semua bidang.'; };
     rl.onchange = hint; hint();
     $('#usSave', m.el).onclick = function () {
       var b = this, d = { id: u.id || '' }; $$('[name]', form).forEach(function (x) { d[x.name] = x.value.trim(); });
@@ -1051,6 +1054,12 @@
     };
     $$('input', form).forEach(function (x) { x.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('#sdSave', m.el).click(); } }); });
   }
+
+  // ============================ MODUL SIBUK (js/sibuk.js) ============================
+  if (window.SibukModul) window.SibukModul({
+    $: $, $$: $$, esc: esc, debounce: debounce, pct: pct, tglId: tglId, opsi: opsi, angkaDari: angkaDari, toast: toast, Modal: Modal, tampilSalah: tampilSalah, tombolSibuk: tombolSibuk,
+    Q: Q, T: T, Data: Data, Router: Router, Sesi: Sesi, BULAN: BULAN, R_SA: R_SA, R_PKA: R_PKA, bacaBase64: bacaBase64, pratinjau: pratinjau, hst: function () { return HST; }
+  });
 
   // ============================ LOGIN & BOOT ============================
   var Login = {
@@ -1109,7 +1118,7 @@
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptPasang = e; var b = $('#btnPasang'); if (b) b.classList.remove('hidden'); });
   document.addEventListener('click', function (e) { if (e.target.closest('#btnPasang') && promptPasang) { promptPasang.prompt(); promptPasang.userChoice.then(function () { promptPasang = null; $('#btnPasang').classList.add('hidden'); }); } });
 
-  window.SIMONA = { API: API, Data: Data, Sesi: Sesi, Router: Router, DEMO: DEMO, versi: '2.0.0' };
+  window.SIMONA = { API: API, Data: Data, Sesi: Sesi, Router: Router, DEMO: DEMO, versi: '2.3.0' };
   function siap() {
     if (!DEMO) return boot();
     var dasar = (document.currentScript && document.currentScript.src) || '', akar = './demo/';

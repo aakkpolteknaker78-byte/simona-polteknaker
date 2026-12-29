@@ -2,7 +2,7 @@
    di atas simulator GAS, sehingga perilaku demo identik dengan server sungguhan. Hanya dimuat saat mode demo. */
 (function () {
   'use strict';
-  var KUNCI = 'simona_demo_v3', SANDI = 'demo12345', ADMIN = 'admin@demo.polteknaker.id';
+  var KUNCI = 'simona_demo_v5', SANDI = 'demo12345', ADMIN = 'admin@demo.polteknaker.id';
   var sim, be, simpanT;
   function post(req) { return JSON.parse(be.doPost({ postData: { contents: JSON.stringify(req) } }).getContent()); }
   function simpan() { clearTimeout(simpanT); simpanT = setTimeout(function () { try { localStorage.setItem(KUNCI, sim.simpanState(true)); } catch (e) { } }, 400); }
@@ -21,6 +21,7 @@
      ['umum@demo.polteknaker.id', 'Siti Rahmawati, S.E.', 'Kasubbag Umum & Keuangan', 'Operator', 'Bidang II', 'Subbag Umum'],
      ['kemahasiswaan@demo.polteknaker.id', 'Budi Santoso, M.M.', 'Staf Kemahasiswaan', 'Operator', 'Bidang III', 'AAKK'],
      ['direktur@demo.polteknaker.id', 'Direktur Polteknaker', 'Direktur', 'Pimpinan', 'Semua', 'Direktorat'],
+     ['keuangan.aakk@demo.polteknaker.id', 'Pengelola Keuangan AAKK', 'Pengelola Keuangan', 'Pengelola Keuangan AAKK', 'Semua', 'AAKK'],
      ['wadir1@demo.polteknaker.id', 'Wakil Direktur I', 'Wadir I', 'Pimpinan', 'Bidang I', 'Direktorat']].forEach(function (u) {
       post({ action: 'set.userSimpan', token: T, payload: { email: u[0], nama: u[1], jabatan: u[2], role: u[3], bidang: u[4], unit: u[5], aktif: 'YA' } });
     });
@@ -52,7 +53,7 @@
     },
     kirim: function (req) {
       var tunda = 80 + Math.random() * 60;   // meniru latensi jaringan ringan
-      return new Promise(function (ok) { setTimeout(function () { var res = post(req); if (!/^(auth\.boot|dash\.|keg\.list|dok\.list|dok\.ambil|imp\.riwayat|set\.users|set\.map|set\.umum|lap\.)/.test(req.action)) simpan(); ok(JSON.parse(JSON.stringify(res))); }, tunda); });
+      return new Promise(function (ok) { setTimeout(function () { var res = post(req); if (!/^(auth\.boot|dash\.|keg\.list|dok\.list|dok\.ambil|imp\.riwayat|set\.users|set\.map|set\.umum|lap\.|sibuk\.(data|kas|log|buktiAmbil))/.test(req.action)) simpan(); ok(JSON.parse(JSON.stringify(res))); }, tunda); });
     },
     sim: function () { return sim; }
   };

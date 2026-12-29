@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://script.googleusercontent.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="./css/style.css?v=2.1.4">
+  <link rel="stylesheet" href="./css/style.css?v=2.3.0">
   <script>try{var t=localStorage.getItem('simona_tema');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 </head>
 <body>
@@ -39,7 +39,7 @@
         <div class="err" id="lgErr" role="alert" style="margin:-4px 0 10px"></div>
         <button class="btn btn-p btn-lg" id="lgBtn" type="submit">Masuk <i class="bi bi-box-arrow-in-right"></i></button>
         <div class="demo-box hidden" id="demoBox"><b><i class="bi bi-play-circle"></i> Mode demo</b> — data contoh TA 2026 (SAKTI Juni). Masuk sebagai:<br>
-          <button type="button" class="btn btn-sm" data-demo="admin@demo.polteknaker.id">Super Admin</button><button type="button" class="btn btn-sm" data-demo="akademik@demo.polteknaker.id">Operator Bidang I</button><button type="button" class="btn btn-sm" data-demo="direktur@demo.polteknaker.id">Pimpinan</button>
+          <button type="button" class="btn btn-sm" data-demo="admin@demo.polteknaker.id">Super Admin</button><button type="button" class="btn btn-sm" data-demo="keuangan.aakk@demo.polteknaker.id">Pengelola Keuangan AAKK</button><button type="button" class="btn btn-sm" data-demo="akademik@demo.polteknaker.id">Operator Bidang I</button><button type="button" class="btn btn-sm" data-demo="direktur@demo.polteknaker.id">Pimpinan</button>
           <div class="hint" style="margin-top:6px">Sandi semua akun demo: <code>demo12345</code>. Data hanya tersimpan di browser ini. <a href="#" id="demoReset">Atur ulang data demo</a></div></div>
         <div class="foot">Politeknik Ketenagakerjaan · Kementerian Ketenagakerjaan RI</div>
       </form>
@@ -74,10 +74,12 @@
   <div id="toasts" aria-live="polite"></div>
   <div class="offline hidden" id="offline"><i class="bi bi-wifi-off"></i> Koneksi terputus — data yang tampil dari cache.</div>
 
-  <script src="./js/config.js?v=2.1.4"></script>
-  <script src="./js/charts.js?v=2.1.4" defer></script>
-  <script src="./js/parser.js?v=2.1.4" defer></script>
-  <script src="./js/app.js?v=2.1.4" defer></script>
-  <script>document.addEventListener('click',function(e){if(e.target.id==='demoReset'){e.preventDefault();try{localStorage.removeItem('simona_demo_v2');localStorage.removeItem('simona_token');localStorage.removeItem('simona_me');sessionStorage.clear();}catch(x){}location.reload();}});</script>
+  <script src="./js/config.js?v=2.3.0"></script>
+  <script src="./js/charts.js?v=2.3.0" defer></script>
+  <script src="./js/parser.js?v=2.3.0" defer></script>
+  <script src="./js/sibuk-kas.js?v=2.3.0" defer></script>
+  <script src="./js/sibuk.js?v=2.3.0" defer></script>
+  <script src="./js/app.js?v=2.3.0" defer></script>
+  <script>document.addEventListener('click',function(e){if(e.target.id==='demoReset'){e.preventDefault();try{Object.keys(localStorage).forEach(function(k){if(k.indexOf('simona_demo_')===0)localStorage.removeItem(k);});localStorage.removeItem('simona_token');localStorage.removeItem('simona_me');sessionStorage.clear();}catch(x){}location.reload();}});</script>
 </body>
 </html>
