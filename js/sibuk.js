@@ -13,10 +13,10 @@ window.SibukModul = function (H) {
   // ---------- olah model ----------
   function siapkan(D) {
     if (D._siap || !D.siap) return D;
-    var U = {}, K = {}; D.unit.forEach(function (u) { U[u.id] = u; }); D.keg.forEach(function (k) { K[k.k] = k; k.bagi = {}; k.belum = 0; k.rinci = []; });
+    var U = {}, K = {}, X = {}; D.unit.forEach(function (u) { U[u.id] = u; }); (D.luar || []).forEach(function (k) { X[k.k] = k; }); D.keg.forEach(function (k) { K[k.k] = k; k.bagi = {}; k.belum = 0; k.rinci = []; });
     D.det.forEach(function (d) { if (K[d[0]]) K[d[0]].rinci.push({ a: d[1], d: d[2], n: d[3], pagu: d[4], sd: d[5], bagi: d[6] }); });
     D.alok.forEach(function (a) { var k = K[a[1]]; if (a[0] === '') k.belum += a[3]; else if (a[0] !== '*') k.bagi[a[0]] = (k.bagi[a[0]] || 0) + a[3]; });
-    Object.defineProperty(D, '_siap', { value: true }); Object.defineProperty(D, '_U', { value: U }); Object.defineProperty(D, '_K', { value: K });
+    Object.defineProperty(D, '_siap', { value: true }); Object.defineProperty(D, '_U', { value: U }); Object.defineProperty(D, '_K', { value: K }); Object.defineProperty(D, '_X', { value: X });
     return D;
   }
   /** Rekap per unit untuk bidang kegiatan tertentu. '' = belum dibagi, '*' = realisasi yang tidak dapat dipisah. */
@@ -31,6 +31,8 @@ window.SibukModul = function (H) {
     return { u: o, tot: tot };
   }
   function namaUnit(D, id) { return id === '' ? 'Belum dibagi' : (D._U[id] ? D._U[id].n : 'Unit terhapus'); }
+  /** Unit sebuah transaksi. Tanpa unit = belanja bidang lain yang dibayar dari kas AAKK. */
+  function unitTrx(D, t) { return t.u ? namaUnit(D, t.u) : ((D._X[t.k] || {}).b || 'Bidang lain') + ' (di luar pagu unit)'; }
   function pesanSoal(s) {
     var rc = s.a ? ' <small>' + esc(s.a) + '</small>' : '';
     if (s.t === 'nama') return 'Nama berubah dari "' + esc(s.lama) + '" menjadi "' + esc(s.baru) + '"' + rc + '. Pastikan unitnya masih tepat.';
@@ -79,18 +81,20 @@ window.SibukModul = function (H) {
     var P = {}, tot = { up: 0, ls: 0, pk: 0 };
     D.pos.forEach(function (x) { var k = D._K[x[1]]; if (s.bidang && (!k || k.b !== s.bidang)) return; var y = P[x[0]] || (P[x[0]] = { id: x[0], pagu: 0, up: 0, ls: 0, pk: 0, sd: 0, keg: {} }); y.pagu += x[3] + x[4]; y.up += x[5]; y.ls += x[6]; y.pk += x[7]; var g = y.keg[x[1]] || (y.keg[x[1]] = { pagu: 0, up: 0, ls: 0, pk: 0, sd: 0 }); g.pagu += x[3] + x[4]; g.up += x[5]; g.ls += x[6]; g.pk += x[7]; tot.up += x[5]; tot.ls += x[6]; tot.pk += x[7]; });
     Object.keys(R.u).forEach(function (id) { if (P[id]) { P[id].sd = R.u[id].sd; Object.keys(R.u[id].keg).forEach(function (k) { if (P[id].keg[k]) P[id].keg[k].sd = R.u[id].keg[k].sd; }); } });
-    var unit = Object.keys(P).map(function (id) { return P[id]; }).filter(function (x) { return x.pagu || x.up || x.ls || x.pk; }).sort(function (a, b) { return b.pagu - a.pagu; }), pakai = tot.up + tot.ls, sisa = R.tot.pagu - pakai - tot.pk, tak = R.u['*'];
+    var unit = Object.keys(P).map(function (id) { return P[id]; }).filter(function (x) { return x.pagu || x.up || x.ls || x.pk; }).sort(function (a, b) { return b.pagu - a.pagu; }), pakai = tot.up + tot.ls, sisa = R.tot.pagu - pakai - tot.pk, tak = R.u['*'], luar = K.trx.reduce(function (a, t) { return a + (!t.u && t.s !== 'Batal' && t.j === 'UP' ? t.br : 0); }, 0);
     ctx.el.innerHTML = kepala(D, 'Dashboard SIBUK', 'Pagu, pemakaian, dan kas UP unit di Bidang I dan Bidang III.') + (D.keg.length ?
       '<div class="tabs" role="group" aria-label="Pilih bidang">' + [['', 'Semua']].concat(D.bidang.map(function (b) { return [b, b + ' · ' + Sesi.boot.bidangNama[b]]; })).map(function (b) { return '<button type="button" data-bd="' + esc(b[0]) + '" class="' + (s.bidang === b[0] ? 'on' : '') + '" aria-pressed="' + (s.bidang === b[0]) + '">' + esc(b[1]) + '</button>'; }).join('') + '</div>' +
       '<div class="kpis sb-kpis5">' +
       kpi('k1', 'Pagu', Fmt.rp(R.tot.pagu), 'bi-cash-stack', '<b>' + nBagi + '</b> dari ' + keg.length + ' kegiatan sudah dibagi') +
-      kpi('k3', 'Terpakai di SIBUK', Fmt.rp(pakai), 'bi-receipt', 'UP ' + Fmt.rp(tot.up) + ' · LS ' + Fmt.rp(tot.ls)) +
+      kpi('k3', 'Terpakai di SIBUK', Fmt.rp(pakai), 'bi-receipt', 'UP ' + Fmt.rp(tot.up) + (K.impor && K.impor.nSaldo ? ' · LS dan saldo awal ' : ' · LS ') + Fmt.rp(tot.ls)) +
       kpi('k5 sb-rp', 'Panjar belum SPJ', Fmt.rp(tot.pk), 'bi-cash-coin', 'Pagunya ditahan sampai SPJ') +
       kpi('k4', 'Sisa pagu', Fmt.rp(sisa), 'bi-hourglass-split', '<b>' + Fmt.pct(H.pct(pakai, R.tot.pagu), 1) + '</b> sudah terpakai') +
       kpi('k2', 'Realisasi SAKTI', Fmt.rp(R.tot.sd), 'bi-graph-up-arrow', (D.bulan ? 's.d. ' + BULAN[D.bulan - 1] + ', ' : '') + '<b>' + Fmt.pct(H.pct(R.tot.sd, R.tot.pagu), 1) + '</b> dari pagu') + '</div>' +
       (Math.abs(belum) >= 1 ? '<div class="note warn"><i class="bi bi-exclamation-triangle"></i><div><b>' + Fmt.rp(belum) + ' belum dibagi ke unit.</b> <a href="#/sibuk/pagu?status=belum">Atur di Pagu Unit</a>.</div></div>' : '') +
       (periksa.length ? '<div class="note warn"><i class="bi bi-search"></i><div><b>' + periksa.length + ' kegiatan perlu diperiksa</b> karena laporan SAKTI berubah. <a href="#/sibuk/pagu?status=periksa">Lihat kegiatannya</a>.</div></div>' : '') +
-      (K.batch || !D.terkunci ? Kas.radar(K, true) : '') +
+      (K.kt.length || !D.terkunci ? Kas.radar(K, true) : '') +
+      (luar ? '<div class="note"><i class="bi bi-info-circle"></i><div>Kas AAKK juga membayar belanja bidang lain sebesar <b>' + Fmt.rp(luar) + '</b>. Belanja ini mengurangi kas, tetapi tidak masuk pagu unit di bawah.</div></div>' : '') +
+      (!K.trx.length && !D.terkunci ? '<div class="note"><i class="bi bi-file-earmark-arrow-up"></i><div>Sudah punya catatan di BKU Excel? <a href="#/sibuk/atur?tab=impor">Impor BKU</a> supaya saldonya langsung terisi.</div></div>' : '') +
       '<section class="card panel"><div class="panel-h"><h3><i class="bi bi-buildings"></i>Pagu dan pemakaian per unit</h3><span class="sp"></span><span class="meta">' + unit.length + ' unit</span></div><div class="tbl-wrap"><table class="tbl sb-klik sb-tumpuk"><thead><tr><th>Unit</th><th class="r">Pagu</th><th class="r">UP</th><th class="r">LS</th><th class="r">Panjar</th><th class="r">Sisa</th><th>Terpakai</th><th class="r">Realisasi SAKTI</th></tr></thead><tbody>' +
       unit.map(function (x) { var u = D._U[x.id] || {}, si = x.pagu - x.up - x.ls - x.pk, p = H.pct(x.up + x.ls, x.pagu); return '<tr data-unit="' + esc(x.id) + '" tabindex="0"><td><b>' + esc(namaUnit(D, x.id)) + '</b><small>' + Object.keys(x.keg).length + ' kegiatan' + (u.pic ? ' · PIC ' + esc(u.pic) : '') + '</small></td><td class="r" data-l="Pagu">' + Fmt.rp(x.pagu) + '</td><td class="r" data-l="UP">' + Fmt.rp(x.up) + '</td><td class="r" data-l="LS">' + Fmt.rp(x.ls) + '</td><td class="r" data-l="Panjar">' + Fmt.rp(x.pk) + '</td><td class="r ' + (si < 0 ? 'c-bad' : '') + '" data-l="Sisa"><b>' + Fmt.rp(si) + '</b></td><td data-l="Terpakai" style="min-width:100px"><span>' + Fmt.pct(p, 1) + bar(p) + '</span></td><td class="r real" data-l="Realisasi SAKTI">' + Fmt.rp(x.sd) + '</td></tr>'; }).join('') +
       (Math.abs(belum) >= 1 ? '<tr class="sb-belum"><td><b>Belum dibagi</b><small>Belum punya unit</small></td><td class="r" data-l="Pagu">' + Fmt.rp(belum) + '</td><td class="r sb-hp">-</td><td class="r sb-hp">-</td><td class="r sb-hp">-</td><td class="r" data-l="Sisa">' + Fmt.rp(belum) + '</td><td class="sb-hp">-</td><td class="r real" data-l="Realisasi SAKTI">' + Fmt.rp(R.u[''].sd) + '</td></tr>' : '') +
@@ -254,17 +258,18 @@ window.SibukModul = function (H) {
   }
 
   // ============================ UNIT & TAHUN ANGGARAN ============================
-  var AKSI = { siapkan: 'Menyiapkan SIBUK', bagi_pagu: 'Membagi pagu', ubah_unit: 'Mengubah unit', tambah_unit: 'Menambah unit', tambah_ta: 'Menambah tahun', kunci_ta: 'Mengunci tahun', buka_ta: 'Membuka kunci tahun', buka_up: 'Membuka kas UP', ubah_up: 'Mengubah besaran UP', cek_kas: 'Mencocokkan kas', tambah_trx: 'Mencatat transaksi', ubah_trx: 'Mengubah transaksi', batal_trx: 'Membatalkan transaksi', balik_trx: 'Membuat pembalik', status_ls: 'Mengubah status LS', unggah_bukti: 'Mengunggah bukti', tambah_pk: 'Mencatat panjar', kembali_pk: 'Uang panjar kembali', batal_pk: 'Membatalkan panjar', ajukan_gup: 'Mengajukan GUP', cair_gup: 'GUP cair', batal_gup: 'Membatalkan pengajuan GUP', mutasi_pagu: 'Mutasi pagu', ubah_pengaturan: 'Mengubah pengaturan', ubah_pajak: 'Mengubah pajak', tambah_pajak: 'Menambah pajak' };
-  var TAB = [['unit', 'Unit', 'bi-buildings'], ['ta', 'Tahun anggaran', 'bi-calendar3'], ['pajak', 'Pajak', 'bi-percent'], ['up', 'UP, nomor, tanda tangan', 'bi-sliders'], ['log', 'Riwayat', 'bi-clock-history']];
+  var AKSI = { siapkan: 'Menyiapkan SIBUK', bagi_pagu: 'Membagi pagu', ubah_unit: 'Mengubah unit', tambah_unit: 'Menambah unit', tambah_ta: 'Menambah tahun', kunci_ta: 'Mengunci tahun', buka_ta: 'Membuka kunci tahun', buka_up: 'Membuka kas UP', ubah_up: 'Mengubah besaran UP', cek_kas: 'Mencocokkan kas', tambah_trx: 'Mencatat transaksi', ubah_trx: 'Mengubah transaksi', batal_trx: 'Membatalkan transaksi', balik_trx: 'Membuat pembalik', status_ls: 'Mengubah status LS', unggah_bukti: 'Mengunggah bukti', tambah_pk: 'Mencatat panjar', kembali_pk: 'Uang panjar kembali', batal_pk: 'Membatalkan panjar', ajukan_gup: 'Mengajukan GUP', cair_gup: 'GUP cair', batal_gup: 'Membatalkan pengajuan GUP', mutasi_pagu: 'Mutasi pagu', ubah_pengaturan: 'Mengubah pengaturan', ubah_pajak: 'Mengubah pajak', tambah_pajak: 'Menambah pajak', impor_bku: 'Mengimpor BKU', hapus_impor: 'Menghapus data impor BKU', saldo_sakti: 'Menghitung saldo awal SAKTI', pindah_unit: 'Memindahkan unit transaksi' };
+  var TAB = [['unit', 'Unit', 'bi-buildings'], ['ta', 'Tahun anggaran', 'bi-calendar3'], ['pajak', 'Pajak', 'bi-percent'], ['up', 'UP, nomor, tanda tangan', 'bi-sliders'], ['impor', 'Impor BKU', 'bi-file-earmark-arrow-up'], ['log', 'Riwayat', 'bi-clock-history']];
   function atur(ctx, D, K, log) {
     var s = st(); if (ctx.q.tab) { s.tab = ctx.q.tab; history.replaceState(null, '', '#/sibuk/atur'); } var tab = s.tab || 'unit';
     var hit = {}; D.keg.forEach(function (k) { Object.keys(k.bagi).forEach(function (u) { hit[u] = (hit[u] || 0) + 1; }); });
-    ctx.el.innerHTML = kepala(D, 'Pengaturan SIBUK', 'Unit, tahun anggaran, pajak, kas UP, nomor dokumen, dan penanda tangan.') +
+    ctx.el.innerHTML = kepala(D, 'Pengaturan SIBUK', 'Unit, tahun anggaran, pajak, kas UP, nomor dokumen, penanda tangan, dan impor BKU.') +
       '<div class="tabs" role="tablist">' + TAB.map(function (t) { return '<button type="button" role="tab" data-tb="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '" aria-selected="' + (tab === t[0]) + '"><i class="bi ' + t[2] + '"></i>' + t[1] + '</button>'; }).join('') + '</div><div id="atBox" class="isi-hal"></div>';
     pasangTa(ctx); var box = $('#atBox', ctx.el);
     $$('[data-tb]', ctx.el).forEach(function (b) { b.onclick = function () { s.tab = b.getAttribute('data-tb'); Router.tampilkan({ diam: true }); }; });
     if (tab === 'pajak') return Kas.tabPajak(box, D, K);
     if (tab === 'up') return Kas.tabUp(box, D, K);
+    if (tab === 'impor') return Impor.tab(box, D, K);
     if (tab === 'unit') box.innerHTML = '<section class="card panel"><div class="panel-h"><h3><i class="bi bi-buildings"></i>Unit</h3><span class="pill">' + D.unit.filter(function (u) { return u.aktif; }).length + ' aktif</span><span class="sp"></span><button class="btn btn-sm btn-g" id="unAdd"><i class="bi bi-plus-lg"></i>Tambah unit</button></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Unit</th><th>PIC</th><th>Kata kunci usulan</th><th class="r">Kegiatan TA ' + D.ta + '</th><th>Status</th><th class="r"><span class="sr">Aksi</span></th></tr></thead><tbody>' +
       D.bidang.map(function (b) { return '<tr class="ro"><td colspan="6">' + esc(b + ' — ' + Sesi.boot.bidangNama[b]) + '</td></tr>' + D.unit.filter(function (u) { return u.b === b; }).map(function (u) { return '<tr><td><b>' + esc(u.n) + '</b>' + (u.bersama ? '<small>Untuk belanja yang dipakai bersama</small>' : '') + '</td><td>' + (esc(u.pic) || '<span class="muted" style="white-space:nowrap">Belum diisi</span>') + '</td><td class="muted">' + (esc(u.kata) || '-') + '</td><td class="r">' + (hit[u.id] || 0) + '</td><td><span class="pill dot ' + (u.aktif ? 'ok' : 'bad') + '">' + (u.aktif ? 'Aktif' : 'Nonaktif') + '</span></td><td class="r"><button class="btn btn-sm btn-ic" data-un="' + esc(u.id) + '" aria-label="Ubah ' + esc(u.n) + '"><i class="bi bi-pencil"></i></button></td></tr>'; }).join(''); }).join('') + '</tbody></table></div></section>';
     if (tab === 'ta') box.innerHTML = '<section class="card panel"><div class="panel-h"><h3><i class="bi bi-calendar3"></i>Tahun anggaran</h3><span class="sp"></span>' + (sa() ? '<button class="btn btn-sm" id="taAdd"><i class="bi bi-plus-lg"></i>Tambah tahun</button>' : '<span class="meta">Diatur Super Admin</span>') + '</div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Tahun</th><th>Status</th><th>Data SAKTI</th><th>Perubahan terakhir</th><th class="r"><span class="sr">Aksi</span></th></tr></thead><tbody>' +
@@ -304,10 +309,12 @@ window.SibukModul = function (H) {
   }
 
   // ============================ PENDAFTARAN HALAMAN ============================
-  var Kas = window.SibukKas(Object.assign({}, H, { st: st, sesudah: sesudah, sa: sa, kepala: kepala, pasangTa: pasangTa, namaUnit: namaUnit, opsiUnit: opsiUnit }));
+  var Unduh = window.SibukUnduh(Object.assign({}, H, { unitTrx: unitTrx }));
+  var Kas = window.SibukKas(Object.assign({}, H, { Unduh: Unduh, st: st, sesudah: sesudah, sa: sa, kepala: kepala, pasangTa: pasangTa, namaUnit: namaUnit, unitTrx: unitTrx, opsiUnit: opsiUnit, cocokUnit: cocokUnit, usulan: usulan }));
+  var Impor = window.SibukImpor(Object.assign({}, H, { st: st, sesudah: sesudah, sa: sa, kepala: kepala, pasangTa: pasangTa, namaUnit: namaUnit, unitTrx: unitTrx, cocokUnit: cocokUnit, usulan: usulan, Kas: Kas }));
   var HAL = {
     '': [['Dashboard SIBUK', 'Keuangan Subbag AAKK'], dashboard], trx: [['Transaksi', 'UP dan LS'], Kas.halTrx], pk: [['Panjar Kerja', 'Uang muka kegiatan'], Kas.halPk],
-    gup: [['Revolving & GUP', 'Kas UP dan penggantiannya'], Kas.halGup], pagu: [['Pagu Unit', 'Pembagian pagu SAKTI ke unit'], paguUnit], atur: [['Pengaturan SIBUK', 'Keuangan Subbag AAKK'], null]
+    gup: [['Revolving & GUP', 'Kas UP dan penggantiannya'], Kas.halGup], banding: [['Cek SAKTI', 'Catatan SIBUK dan realisasi SAKTI'], Impor.halBanding], pagu: [['Pagu Unit', 'Pembagian pagu SAKTI ke unit'], paguUnit], atur: [['Pengaturan SIBUK', 'Keuangan Subbag AAKK'], null]
   };
   Router.daftar('sibuk', {
     roles: ROLES, judul: function (r) { return (HAL[r.arg] || HAL[''])[0]; }, kerangka: 'tabel',

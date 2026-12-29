@@ -532,3 +532,6 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
   .sb-tumpuk tr.sb-belum { background: var(--warn-bg); } .sb-cek tr { position: relative; padding-left: 46px; } .sb-cek td:first-child { position: absolute; left: 14px; top: 12px; } .sb-cek td:nth-child(2) { display: block; text-align: left; }
   .sb-tumpuk td .kosong { width: 100%; } .sb-cek td[colspan] { position: static; } .sb-cek tr:has(td[colspan]) { padding-left: 14px; } .sb-cek input[type=checkbox] { width: 20px; height: 20px; }
 }
+
+.sb-daftar { margin: 0; padding-left: 18px; display: grid; gap: 7px; line-height: 1.5; }
+@media (max-width: 575px) { .panel-h:has(#txAdd), .panel-h:has(#gpAju), .panel-h:has(#pkAdd) { flex-wrap: wrap; row-gap: 8px; } }

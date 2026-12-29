@@ -33,7 +33,12 @@
   function lazyScript(src) { lazyScript.c = lazyScript.c || {}; if (!lazyScript.c[src]) lazyScript.c[src] = new Promise(function (ok, gagal) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { delete lazyScript.c[src]; gagal(new Error('Gagal memuat pustaka. Periksa koneksi.')); }; document.head.appendChild(s); }); return lazyScript.c[src]; }
   var XLSX_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
   var PDFJS_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  var XLSX_GAYA_SRC = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
+  /** SheetJS yang bisa menulis warna, garis, dan huruf. Bila gagal dimuat, dipakai versi biasa (isi sama, tanpa gaya). */
+  function xlsxGaya() { if (xlsxGaya.x) return Promise.resolve(xlsxGaya.x); return xlsx().then(function (X) { return lazyScript(XLSX_GAYA_SRC).then(function () { xlsxGaya.x = window.XLSX; window.XLSX = X; return xlsxGaya.x; }, function () { return X; }); }); }
   function xlsx() { return window.XLSX ? Promise.resolve(window.XLSX) : lazyScript(XLSX_SRC).then(function () { return window.XLSX; }); }
+  function siapkanBox(box, cb) { var inp = $('input', box); inp.onchange = function () { if (inp.files[0]) cb(inp.files[0], box); }; ['dragover', 'dragenter'].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.add('drag'); }); }); ['dragleave', 'drop'].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.remove('drag'); if (ev === 'drop' && e.dataTransfer.files[0]) cb(e.dataTransfer.files[0], box); }); }); }
+  function bacaWb(file) { return xlsx().then(function (X) { return file.arrayBuffer().then(function (buf) { return X.read(buf, { type: 'array' }); }).then(function (wb) { var o = {}; wb.SheetNames.forEach(function (n) { o[n] = X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }); }); o.__urut = wb.SheetNames; return o; }); }); }
   function unduhBlob(blob, nama) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
   function b64keBlob(b64, mime) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime }); }
   function bacaBase64(file) { return new Promise(function (ok, gagal) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { gagal(new Error('Berkas tidak bisa dibaca.')); }; r.readAsDataURL(file); }); }
@@ -237,7 +242,7 @@
       var me = Sesi.me, b = Sesi.boot || {}, app = b.app || {};
       var nav = '<div class="grp">Utama</div>' + link('beranda', 'bi-grid-1x2', 'Beranda') + link('kegiatan', 'bi-journal-text', 'Catatan Kegiatan') +
         '<div class="grp">Berkas Pendukung</div>' + JENIS.map(function (j) { return link('berkas/' + j[0], j[2], j[1]); }).join('') +
-        (Sesi.bolehSibuk() ? '<div class="grp">SIBUK · Keuangan AAKK</div>' + link('sibuk', 'bi-wallet2', 'Dashboard SIBUK') + link('sibuk/trx', 'bi-receipt-cutoff', 'Transaksi') + link('sibuk/pk', 'bi-cash-coin', 'Panjar Kerja') + link('sibuk/gup', 'bi-arrow-repeat', 'Revolving & GUP') + link('sibuk/pagu', 'bi-pie-chart', 'Pagu Unit') + link('sibuk/atur', 'bi-sliders2', 'Pengaturan SIBUK') : '') +
+        (Sesi.bolehSibuk() ? '<div class="grp">SIBUK · Keuangan AAKK</div>' + link('sibuk', 'bi-wallet2', 'Dashboard SIBUK') + link('sibuk/trx', 'bi-receipt-cutoff', 'Transaksi') + link('sibuk/pk', 'bi-cash-coin', 'Panjar Kerja') + link('sibuk/gup', 'bi-arrow-repeat', 'Revolving & GUP') + link('sibuk/pagu', 'bi-pie-chart', 'Pagu Unit') + link('sibuk/banding', 'bi-check2-square', 'Cek SAKTI') + link('sibuk/atur', 'bi-sliders2', 'Pengaturan SIBUK') : '') +
         (Sesi.bolehImpor() || me.role === R_SA ? '<div class="grp">Administrasi</div>' + (Sesi.bolehImpor() ? link('import', 'bi-cloud-arrow-up', 'Import Database') : '') + (me.role === R_SA ? link('pengaturan', 'bi-gear', 'Pengaturan') : '') : '') +
         '<div class="grp">Akun</div><button type="button" data-act="sandi"><i class="bi bi-key"></i>Ganti sandi</button><button type="button" data-act="keluar"><i class="bi bi-box-arrow-right"></i>Logout</button>';
       function link(h, ic, t) { return '<a href="#/' + h + '" data-nav="' + h + '"><i class="bi ' + ic + '"></i><span>' + esc(t) + '</span></a>'; }
@@ -869,10 +874,8 @@
           '<section class="card panel"><div class="panel-h"><h3><i class="bi bi-table"></i>Riwayat import</h3><span class="sp"></span><span class="meta">' + Math.min(30, log.length) + ' aktivitas terbaru</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Waktu</th><th>Jenis</th><th>File</th><th>Periode</th><th class="r">Baris</th><th class="r">Total</th><th>Status</th><th>Oleh</th></tr></thead><tbody>' +
           (log.map(function (r) { return '<tr><td>' + tglId(r.waktu) + '</td><td><b>' + esc(r.jenis) + '</b></td><td style="max-width:260px;overflow-wrap:anywhere">' + esc(r.nama_file) + '</td><td>' + (r.bulan ? BULAN[r.bulan - 1] + ' ' : '') + esc(r.ta) + '</td><td class="r">' + Fmt.angka(r.jumlah_baris) + '</td><td class="r real">' + (r.total_realisasi !== '' ? Fmt.rp(r.total_realisasi) : Fmt.rp(r.total_pagu)) + '</td><td><span class="pill ok">' + esc(r.status) + '</span></td><td>' + esc(String(r.user).split('@')[0]) + '</td></tr>'; }).join('') || '<tr><td colspan="8"><div class="kosong"><i class="bi bi-inbox"></i><b>Belum ada riwayat import</b></div></td></tr>') + '</tbody></table></div></section>';
 
-        function siapkanBox(id, cb) { var box = $(id, ctx.el), inp = $('input', box); inp.onchange = function () { if (inp.files[0]) cb(inp.files[0], box); }; ['dragover', 'dragenter'].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.add('drag'); }); }); ['dragleave', 'drop'].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.remove('drag'); if (ev === 'drop' && e.dataTransfer.files[0]) cb(e.dataTransfer.files[0], box); }); }); }
-        function bacaWb(file) { return xlsx().then(function (X) { return file.arrayBuffer().then(function (buf) { return X.read(buf, { type: 'array' }); }).then(function (wb) { var o = {}; wb.SheetNames.forEach(function (n) { o[n] = X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }); }); o.__urut = wb.SheetNames; return o; }); }); }
         // ---- SAKTI
-        siapkanBox('#skBox', function (file, box) {
+        siapkanBox($('#skBox', ctx.el), function (file, box) {
           $('.nm', box).textContent = file.name; S.nama = file.name; $('#skPrev', ctx.el).innerHTML = '<div class="sk" style="height:220px"></div>';
           bacaWb(file).then(function (sh) {
             var p = SimonaParser.parseSakti(sh[sh.__urut[0]]); S.sakti = p;
@@ -906,7 +909,7 @@
         });
         // ---- Historis
         var hs = null;
-        siapkanBox('#hsBox', function (file, box) {
+        siapkanBox($('#hsBox', ctx.el), function (file, box) {
           $('.nm', box).textContent = file.name; $('#hsGo', ctx.el).disabled = true;
           bacaWb(file).then(function (sh) { delete sh.__urut; hs = SimonaParser.parseHistoris(sh); hs.nama = file.name; if (!hs.map.length) throw new Error('Sheet "Bidang I/II/III" dengan kolom "Kode" tidak ditemukan.'); $('.nm', box).textContent = file.name + ' · ' + hs.map.length + ' sub komponen, ' + hs.bulanan.length + ' nilai bulanan'; $('#hsGo', ctx.el).disabled = false; })
             .catch(function (er) { hs = null; toast(er.message, 'err'); });
@@ -914,7 +917,7 @@
         $('#hsGo', ctx.el).onclick = function () { var b = this; tombolSibuk(b, true, 'Mengunggah'); T('imp.historis', { bulanan: hs.bulanan, map: hs.map, perbaruiPeta: $('#hsPeta', ctx.el).checked, nama_file: hs.nama }, { sesudah: [['dash.data', {}], ['imp.riwayat', {}]] }).then(function (r) { toast('Historis tersimpan: ' + r.baris + ' nilai bulanan' + (r.peta ? ', ' + r.peta + ' pemetaan diperbarui' : '') + '.'); Router.muatUlang(); }, function (er) { tombolSibuk(b, false); toast(er.message, 'err'); }); };
         // ---- RPD
         var rp = null;
-        siapkanBox('#rpBox', function (file, box) {
+        siapkanBox($('#rpBox', ctx.el), function (file, box) {
           $('.nm', box).textContent = file.name; $('#rpGo', ctx.el).disabled = true;
           bacaWb(file).then(function (sh) { rp = SimonaParser.parseRpd(sh[sh.__urut[0]]); rp.nama = file.name; if (!rp.length) throw new Error('Tidak ada baris RPD yang valid. Gunakan template dari aplikasi (kolom sub_key, Januari … Desember).'); var t = rp.reduce(function (a, r) { return a + r.nilai; }, 0); $('.nm', box).textContent = file.name + ' · ' + rp.length + ' nilai · ' + Fmt.ringkas(t); $('#rpGo', ctx.el).disabled = false; })
             .catch(function (er) { rp = null; toast(er.message, 'err'); });
@@ -1058,7 +1061,7 @@
   // ============================ MODUL SIBUK (js/sibuk.js) ============================
   if (window.SibukModul) window.SibukModul({
     $: $, $$: $$, esc: esc, debounce: debounce, pct: pct, tglId: tglId, opsi: opsi, angkaDari: angkaDari, toast: toast, Modal: Modal, tampilSalah: tampilSalah, tombolSibuk: tombolSibuk,
-    Q: Q, T: T, Data: Data, Router: Router, Sesi: Sesi, BULAN: BULAN, R_SA: R_SA, R_PKA: R_PKA, bacaBase64: bacaBase64, pratinjau: pratinjau, hst: function () { return HST; }
+    Q: Q, T: T, Data: Data, Router: Router, Sesi: Sesi, BULAN: BULAN, R_SA: R_SA, R_PKA: R_PKA, bacaBase64: bacaBase64, pratinjau: pratinjau, siapkanBox: siapkanBox, bacaWb: bacaWb, xlsxGaya: xlsxGaya, unduhBlob: unduhBlob, hst: function () { return HST; }
   });
 
   // ============================ LOGIN & BOOT ============================
@@ -1118,7 +1121,7 @@
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptPasang = e; var b = $('#btnPasang'); if (b) b.classList.remove('hidden'); });
   document.addEventListener('click', function (e) { if (e.target.closest('#btnPasang') && promptPasang) { promptPasang.prompt(); promptPasang.userChoice.then(function () { promptPasang = null; $('#btnPasang').classList.add('hidden'); }); } });
 
-  window.SIMONA = { API: API, Data: Data, Sesi: Sesi, Router: Router, DEMO: DEMO, versi: '2.3.0' };
+  window.SIMONA = { API: API, Data: Data, Sesi: Sesi, Router: Router, DEMO: DEMO, versi: '2.4.1' };
   function siap() {
     if (!DEMO) return boot();
     var dasar = (document.currentScript && document.currentScript.src) || '', akar = './demo/';

@@ -8,7 +8,7 @@ var SpreadsheetApp = G.SpreadsheetApp; var CacheService = G.CacheService; var Pr
  * Konstanta aplikasi: skema tabel, peran, bidang, jenis dokumen, pengaturan bawaan, pemetaan awal.
  * Tidak ada rahasia di berkas ini. Rahasia (SESSION_SECRET, ID spreadsheet) ada di Script Properties.
  */
-var APP_VERSION = '2.3.0';
+var APP_VERSION = '2.4.1';
 var APP_NAMA = 'SI-MONA Polteknaker';
 
 /** Skema Google Sheets: nama tab → urutan kolom. Kolom dibaca berdasarkan NAMA header, bukan posisi. */
@@ -34,18 +34,20 @@ var SKEMA_SIBUK = {
   LOG_SIBUK: ['waktu', 'user', 'ta', 'aksi', 'objek', 'detail'],
   KONFIGURASI: ['key', 'value'],
   JENIS_PAJAK: ['id', 'nama', 'tarif', 'dasar', 'keterangan', 'aktif', 'updated_at'],
-  MODAL_UP: ['id', 'ta', 'tanggal', 'nilai', 'keterangan', 'oleh', 'waktu'],
-  BATCH_UP: ['id', 'ta', 'urut', 'kode', 'tgl_mulai', 'kas_awal', 'tgl_tutup'],
-  TRANSAKSI: ['id', 'ta', 'urut', 'no_bukti', 'tanggal', 'jalur', 'batch_id', 'unit_id', 'sub_key', 'akun', 'uraian', 'penerima', 'bruto', 'pajak', 'neto', 'status', 'gup_id', 'pk_id', 'balik_id', 'no_ref', 'file_id', 'file_nama', 'file_mime', 'alasan', 'oleh', 'waktu', 'diubah'],
+  MODAL_UP: ['id', 'ta', 'tanggal', 'nilai', 'keterangan', 'oleh', 'waktu', 'kantong', 'impor'],
+  BATCH_UP: ['id', 'ta', 'urut', 'kode', 'tgl_mulai', 'kas_awal', 'tgl_tutup', 'kantong', 'impor'],
+  TRANSAKSI: ['id', 'ta', 'urut', 'no_bukti', 'tanggal', 'jalur', 'batch_id', 'unit_id', 'sub_key', 'akun', 'uraian', 'penerima', 'bruto', 'pajak', 'neto', 'status', 'gup_id', 'pk_id', 'balik_id', 'no_ref', 'file_id', 'file_nama', 'file_mime', 'alasan', 'oleh', 'waktu', 'diubah', 'kantong', 'impor', 'catatan'],
   TRANSAKSI_PAJAK: ['trx_id', 'ta', 'jenis_id', 'nama', 'tarif', 'dasar', 'nilai'],
-  PANJAR: ['id', 'ta', 'urut', 'no_pk', 'tanggal', 'batch_id', 'unit_id', 'sub_key', 'akun', 'uraian', 'penerima', 'nilai', 'kembali', 'batas_spj', 'batal', 'alasan', 'oleh', 'waktu'],
-  PENGAJUAN_GUP: ['id', 'ta', 'urut', 'no_gup', 'tanggal', 'batch_id', 'jumlah', 'total', 'status', 'tgl_cair', 'no_sp2d', 'alasan', 'oleh', 'waktu'],
+  PANJAR: ['id', 'ta', 'urut', 'no_pk', 'tanggal', 'batch_id', 'unit_id', 'sub_key', 'akun', 'uraian', 'penerima', 'nilai', 'kembali', 'batas_spj', 'batal', 'alasan', 'oleh', 'waktu', 'kantong'],
+  PENGAJUAN_GUP: ['id', 'ta', 'urut', 'no_gup', 'tanggal', 'batch_id', 'jumlah', 'total', 'status', 'tgl_cair', 'no_sp2d', 'alasan', 'oleh', 'waktu', 'kantong', 'masuk', 'impor'],
   MUTASI_PAGU: ['id', 'ta', 'sub_key', 'akun', 'dari_unit', 'ke_unit', 'nilai', 'alasan', 'oleh', 'waktu'],
-  SALDO_KAS: ['id', 'ta', 'tanggal', 'bank', 'tunai', 'pajak_belum_setor', 'buku', 'selisih', 'catatan', 'oleh', 'waktu']
+  SALDO_KAS: ['id', 'ta', 'tanggal', 'bank', 'tunai', 'pajak_belum_setor', 'buku', 'selisih', 'catatan', 'oleh', 'waktu', 'kantong']
 };
+/** Kas dipisah per jenis uang persediaan dan sumber dana. LS tidak lewat kas, tetapi sumber dananya tetap dicatat. */
+var KANTONG_KAS = ['UP RM', 'UP PNBP', 'TUP RM', 'TUP PNBP'], KANTONG_LS = ['LS RM', 'LS PNBP'];
 /** Pengaturan SIBUK: [kunci, nilai bawaan]. Semuanya diubah dari menu Pengaturan SIBUK. */
 var KONF_SIBUK = [
-  ['KAS_UP_AWAL', '200000000'], ['BATAS_UP', ''], ['HARI_SPJ', '7'], ['LIBUR', ''], ['AMBANG_KUNING', '50'], ['AMBANG_MERAH', '70'], ['WAJIB_BUKTI', 'YA'],
+  ['KAS_UP_RM', '100000000'], ['KAS_UP_PNBP', '100000000'], ['BATAS_UP', ''], ['HARI_SPJ', '7'], ['LIBUR', ''], ['AMBANG_KUNING', '50'], ['AMBANG_MERAH', '70'], ['WAJIB_BUKTI', 'YA'],
   ['FORMAT_KWITANSI', 'KWT/AAKK/{no}/{ta}'], ['FORMAT_PK', 'PK/AAKK/{no}/{ta}'], ['FORMAT_GUP', 'GUP/AAKK/{no}/{ta}'], ['MAK_AWALAN', '026.01.DL.2238'], ['KOTA', 'Jakarta'],
   ['TTD_PPK_JABATAN', 'Pejabat Pembuat Komitmen'], ['TTD_PPK_NAMA', ''], ['TTD_PPK_NIP', ''],
   ['TTD_BEND_JABATAN', 'Bendahara Pengeluaran Pembantu'], ['TTD_BEND_NAMA', ''], ['TTD_BEND_NIP', ''],
@@ -86,7 +88,7 @@ var KOLOM_TEKS = {
   JENIS_PAJAK: ['nama', 'dasar', 'keterangan'],
   MODAL_UP: ['tanggal', 'keterangan'],
   BATCH_UP: ['kode', 'tgl_mulai', 'tgl_tutup'],
-  TRANSAKSI: ['no_bukti', 'tanggal', 'sub_key', 'akun', 'uraian', 'penerima', 'no_ref', 'file_nama', 'alasan'],
+  TRANSAKSI: ['no_bukti', 'tanggal', 'sub_key', 'akun', 'uraian', 'penerima', 'no_ref', 'file_nama', 'alasan', 'impor', 'catatan'],
   TRANSAKSI_PAJAK: ['nama', 'dasar'],
   PANJAR: ['no_pk', 'tanggal', 'sub_key', 'akun', 'uraian', 'penerima', 'batas_spj', 'alasan'],
   PENGAJUAN_GUP: ['no_gup', 'tanggal', 'tgl_cair', 'no_sp2d', 'alasan'],
@@ -398,9 +400,19 @@ function sheet_(t) {
   if (!skema_(t)) throw galat_('BELUM_SETUP', 'Tab "' + t + '" tidak ada. Jalankan setupAppEnvironment().');
   // Tab baru di versi yang lebih baru (mis. SAKTI_DETIL): buat otomatis agar tidak perlu setup ulang.
   try { sh = ss.insertSheet(t); } catch (e) { sh = ss.getSheetByName(t); if (sh) return sh; throw e; }   // dibuat eksekusi lain pada saat yang sama
-  var head = skema_(t);
-  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#0B2E59').setFontColor('#FFFFFF');
-  (KOLOM_TEKS[t] || []).forEach(function (c) { var i = head.indexOf(c); if (i >= 0) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat('@'); });
+  return siapkanKepala_(sh, t, skema_(t), 0);
+}
+/** Tab baru hanya 1000 baris x 26 kolom; menulis di luarnya ditolak Google Sheets. */
+function pastikanUkuran_(sh, baris, kolom) {
+  var b = sh.getMaxRows(), k = kolom ? sh.getMaxColumns() : 0;
+  if (baris > b) sh.insertRowsAfter(b, baris - b + 200);
+  if (kolom && kolom > k) sh.insertColumnsAfter(k, kolom - k);
+}
+/** Tulis judul kolom mulai kolom ke-(dari+1), termasuk format teksnya. */
+function siapkanKepala_(sh, t, kolom, dari) {
+  pastikanUkuran_(sh, 1, dari + kolom.length);
+  sh.getRange(1, dari + 1, 1, kolom.length).setValues([kolom]).setFontWeight('bold').setBackground('#0B2E59').setFontColor('#FFFFFF');
+  (KOLOM_TEKS[t] || []).forEach(function (c) { var i = kolom.indexOf(c); if (i >= 0) sh.getRange(1, dari + i + 1, sh.getMaxRows(), 1).setNumberFormat('@'); });
   sh.setFrozenRows(1);
   return sh;
 }
@@ -413,13 +425,18 @@ function keString_(v) {
   return v;
 }
 
+function kunciTab_(t) { return 't_' + t + (SKEMA_SIBUK[t] ? SKEMA_SIBUK[t].length : '') + '_' + versi_('tab_' + t); }
 function muatTabel_(t) {
   if (_DB[t]) return _DB[t];
-  var key = 't_' + t + '_' + versi_('tab_' + t), hit = CacheX.get(key);
+  var key = kunciTab_(t), hit = CacheX.get(key);
   if (hit) { _DB[t] = { head: hit.head, rows: hit.rows, n0: hit.rows.length, idx: null }; return _DB[t]; }
   var sh = sheet_(t), last = sh.getLastRow(), lastCol = Math.max(1, sh.getLastColumn());
   var vals = sh.getRange(1, 1, Math.max(1, last), lastCol).getValues();
   var head = vals[0].map(String);
+  if (SKEMA_SIBUK[t]) {   // kolom yang ditambahkan versi baru: lengkapi judulnya, isi baris lama tetap kosong
+    var kurang = SKEMA_SIBUK[t].filter(function (c) { return head.indexOf(c) < 0; });
+    if (kurang.length) { siapkanKepala_(sh, t, kurang, head.length); head = head.concat(kurang); vals = vals.map(function (r) { return r.concat(kurang.map(function () { return ''; })); }); }
+  }
   var rows = vals.slice(1).map(function (r) {
     var o = {}, kosong = true;
     head.forEach(function (h, j) { if (h) { o[h] = keString_(r[j]); if (o[h] !== '') kosong = false; } });
@@ -473,8 +490,7 @@ function flush_() {
       var rows = d.rows.filter(function (r) { return !r.__kosong; });
       var lama = Math.max(0, sh.getLastRow() - 1);
       if (rows.length) {
-        var perlu = rows.length + 1, maks = sh.getMaxRows();
-        if (perlu > maks) sh.insertRowsAfter(maks, perlu - maks + 200);
+        pastikanUkuran_(sh, rows.length + 1);
         sh.getRange(2, 1, rows.length, head.length).setValues(rows.map(baris));
       }
       if (lama > rows.length) sh.getRange(rows.length + 2, 1, lama - rows.length, head.length).clearContent();
@@ -488,8 +504,7 @@ function flush_() {
         i++;
       }
       if (p.tambah.length) {
-        var mulai = d.n0 + 2, perlu2 = mulai + p.tambah.length - 1, maks2 = sh.getMaxRows();
-        if (perlu2 > maks2) sh.insertRowsAfter(maks2, perlu2 - maks2 + 200);
+        var mulai = d.n0 + 2; pastikanUkuran_(sh, mulai + p.tambah.length - 1);
         sh.getRange(mulai, 1, p.tambah.length, head.length).setValues(p.tambah.map(baris));
         d.n0 = d.rows.length;
       }
@@ -498,7 +513,8 @@ function flush_() {
   });
   Object.keys(_LOG).forEach(function (t) {
     var sh = sheet_(t), head = skema_(t), rows = _LOG[t].map(function (r) { return head.map(function (c) { return sel_(r[c]); }); });
-    sh.getRange(sh.getLastRow() + 1, 1, rows.length, head.length).setValues(rows);
+    var akhir = sh.getLastRow(); pastikanUkuran_(sh, akhir + rows.length);
+    sh.getRange(akhir + 1, 1, rows.length, head.length).setValues(rows);
     if (SKEMA_SIBUK[t]) { delete _DB[t]; naikkanVersi_(['tab_' + t, 'sibuk']); }   // riwayat SIBUK langsung terbaca
   });
   if (ubahTab.length) {
@@ -506,7 +522,7 @@ function flush_() {
     if (ubahTab.some(function (t) { return !TAB_TANPA_VERSI_DATA[t] && !SKEMA_SIBUK[t]; })) lingkup.push('data');
     if (ubahTab.some(function (t) { return !!SKEMA_SIBUK[t]; })) lingkup.push('sibuk');   // tidak membatalkan cache dashboard
     naikkanVersi_(lingkup);
-    ubahTab.forEach(function (t) { var d = _DB[t]; CacheX.put('t_' + t + '_' + versi_('tab_' + t), { head: d.head, rows: d.rows }, 3600); });   // write-through (indeks baris tetap = nomor baris)
+    ubahTab.forEach(function (t) { var d = _DB[t]; CacheX.put(kunciTab_(t), { head: d.head, rows: d.rows }, 3600); });   // write-through (indeks baris tetap = nomor baris)
   }
   _PEND = {}; _LOG = {};
   flushProp_();
@@ -1372,6 +1388,8 @@ function migrasiDariV1() { return migrasi_(false); }
  *
  * Aturan pokok:
  *  - Data SAKTI hanya DIBACA. Data SIBUK ada di spreadsheet terpisah, tidak ikut di respons dashboard SI-MONA.
+ *  - Kas dipisah per kantong (UP RM, UP PNBP, TUP RM, TUP PNBP). Kegiatan bidang lain yang dibayar dari kas AAKK
+ *    tetap mengurangi kas, tetapi tidak masuk pagu unit (unit_id kosong).
  *  - Pagu unit tidak diketik: setiap kegiatan (sub komponen) diberi unit, lalu pagunya mengikuti snapshot SAKTI terakhir.
  *  - Jumlah semua pembagian + yang belum dibagi SELALU sama dengan pagu SAKTI bidang yang dikelola.
  */
@@ -1409,12 +1427,7 @@ A['sibuk.siapkan'] = { roles: [ROLES.SUPERADMIN], tulis: true, fn: function (ctx
     _SSB = ss;
     var pertama = ss.getSheets()[0];
     Object.keys(SKEMA_SIBUK).forEach(function (t, i) {
-      if (i === 0 && pertama && pertama.getLastRow() === 0) {
-        pertama.setName(t); var head = SKEMA_SIBUK[t];
-        pertama.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#0B2E59').setFontColor('#FFFFFF');
-        (KOLOM_TEKS[t] || []).forEach(function (c) { pertama.getRange(1, head.indexOf(c) + 1, pertama.getMaxRows(), 1).setNumberFormat('@'); });
-        pertama.setFrozenRows(1);
-      } else sheet_(t);
+      if (i === 0 && pertama && pertama.getLastRow() === 0) { pertama.setName(t); siapkanKepala_(pertama, t, SKEMA_SIBUK[t], 0); } else sheet_(t);
     });
     var now = nowIso_();
     DB.insert('MASTER_UNIT', UNIT_AWAL.map(function (u) { return { id: idPendek_(), bidang: u[0], nama: u[1], pic: '', kata_kunci: u[2], bersama: u[3], aktif: 'YA', updated_at: now }; }));
@@ -1431,10 +1444,14 @@ A['sibuk.siapkan'] = { roles: [ROLES.SUPERADMIN], tulis: true, fn: function (ctx
  */
 function modelSibuk_(ta) {
   ta = String(ta);
-  var bln = bulanSaktiTerakhir_(ta), peta = petaBidang_(), keg = {}, akunN = {}, rinci = {}, blnDetil = 0;
+  var bln = bulanSaktiTerakhir_(ta), peta = petaBidang_(), keg = {}, luar = {}, akunN = {}, rinci = {}, blnDetil = 0;
   DB.all('SAKTI').forEach(function (r) {
     if (String(r.ta) !== ta || Number(r.bulan) !== bln) return;
-    var m = peta[r.sub_key]; if (!m || BIDANG_SIBUK.indexOf(m.b) < 0) return;
+    var m = peta[r.sub_key];
+    if (!m || BIDANG_SIBUK.indexOf(m.b) < 0) {   // bidang lain: hanya nama dan akunnya, untuk belanja yang dibayar dari kas AAKK
+      var l = luar[r.sub_key] || (luar[r.sub_key] = { k: r.sub_key, b: m ? m.b : '', n: r.sub_nama || r.sub_key, akun: {} });
+      if (r.akun) { l.akun[r.akun] = 1; akunN[r.akun] = r.akun_nama; } return;
+    }
     var k = keg[r.sub_key] || (keg[r.sub_key] = { k: r.sub_key, b: m.b, n: r.sub_nama || m.n || r.sub_key, ro: r.ro_nama, komp: r.komp_nama, pagu: 0, sd: 0, cara: '', unit: '', akun: {}, soal: [] });
     var a = k.akun[r.akun] || (k.akun[r.akun] = { pagu: 0, sd: 0 });
     a.pagu += angka_(r.pagu); a.sd += angka_(r.sd); k.pagu += angka_(r.pagu); k.sd += angka_(r.sd);
@@ -1483,7 +1500,7 @@ function modelSibuk_(ta) {
       k.soal.push({ t: 'basi', nilai: k.pagu - jP });
     }
   });
-  return { ta: Number(ta), bulan: bln, blnDetil: blnDetil, keg: keg, rinci: rinci, akunN: akunN, alok: alok, hilang: hilang };
+  return { ta: Number(ta), bulan: bln, blnDetil: blnDetil, keg: keg, luar: luar, rinci: rinci, akunN: akunN, alok: alok, hilang: hilang };
 }
 
 A['sibuk.data'] = { roles: SIBUK_ROLES, fn: function (ctx, p) {
@@ -1496,7 +1513,7 @@ A['sibuk.data'] = { roles: SIBUK_ROLES, fn: function (ctx, p) {
     siap: true, ta: m.ta, bulan: m.bulan, blnDetil: m.blnDetil, terkunci: taTerkunci_().indexOf(ta) >= 0, daftarTa: daftar, bidang: BIDANG_SIBUK,
     unit: DB.all('MASTER_UNIT').map(function (u) { return { id: String(u.id), b: u.bidang, n: u.nama, pic: u.pic, kata: u.kata_kunci, bersama: u.bersama === 'YA', aktif: u.aktif !== 'TIDAK' }; }),
     keg: Object.keys(m.keg).sort().map(function (k) { var x = m.keg[k]; return { k: x.k, b: x.b, n: x.n, ro: x.ro, komp: x.komp, pagu: x.pagu, sd: x.sd, cara: x.cara, unit: x.unit, soal: x.soal }; }),
-    det: det, akunN: m.akunN, alok: m.alok, hilang: m.hilang, pos: posisi_(ta, m).map(function (x) { return [x.u, x.k, x.a, x.pagu, x.mut, x.up, x.ls, x.pk]; }),
+    det: det, luar: Object.keys(m.luar).sort().map(function (k) { var x = m.luar[k]; return { k: x.k, b: x.b, n: x.n, a: Object.keys(x.akun).sort() }; }), akunN: m.akunN, alok: m.alok, hilang: m.hilang, pos: posisi_(ta, m).map(function (x) { return [x.u, x.k, x.a, x.pagu, x.mut, x.up, x.ls, x.pk]; }),
     dbUrl: ctx.u.role === ROLES.SUPERADMIN ? 'https://docs.google.com/spreadsheets/d/' + prop_('SIBUK_SPREADSHEET_ID') + '/edit' : ''
   };
 } };
@@ -1518,7 +1535,14 @@ A['sibuk.paguSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p)
   if (!items.length) throw galat_('VALIDATION', 'Tidak ada kegiatan yang dipilih.');
   return kunci_(function () {
     pastikanTaBuka_(ta);
-    var m = modelSibuk_(ta), awal = sisa_(posisi_(ta, m)), unit = {}, lama = {}, baru = [], ganti = {}, now = nowIso_();
+    var m = modelSibuk_(ta), awal = sisa_(posisi_(ta, m));
+    terapkanPagu_(ctx, ta, m, items);
+    jagaPagu_(ta, modelSibuk_(ta), awal);   // unit yang pagunya sudah dipakai tidak boleh kehilangan pagu itu
+    return { kegiatan: items.length };
+  });
+} };
+function terapkanPagu_(ctx, ta, m, items) {
+    var unit = {}, lama = {}, baru = [], ganti = {}, now = nowIso_();
     DB.all('MASTER_UNIT').forEach(function (u) { unit[u.id] = u; });
     DB.all('PAGU_UNIT').forEach(function (r) { if (String(r.ta) === ta) lama[r.sub_key + '|' + r.unit_id] = 1; });
     var cekUnit = function (id, kg) {
@@ -1563,11 +1587,8 @@ A['sibuk.paguSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p)
       else throw galat_('VALIDATION', 'Cara pembagian tidak dikenal.');
     });
     DB.ganti('PAGU_UNIT', DB.all('PAGU_UNIT').filter(function (r) { return !(String(r.ta) === ta && ganti[r.sub_key]); }).concat(baru));
-    jagaPagu_(ta, modelSibuk_(ta), awal);   // unit yang pagunya sudah dipakai tidak boleh kehilangan pagu itu
     for (var i = 0; i < catat.length; i += 15) logSibuk_(ctx, ta, 'bagi_pagu', catat.length + ' kegiatan', catat.slice(i, i + 15).join('; '));
-    return { kegiatan: items.length };
-  });
-} };
+}
 
 // =========================== MASTER UNIT ===========================
 A['sibuk.unitSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
@@ -1638,6 +1659,8 @@ function konf_() {
   DB.all('KONFIGURASI').forEach(function (r) { if (o[r.key] !== undefined) o[r.key] = String(r.value == null ? '' : r.value); });
   return o;
 }
+function kt_(r) { return String(r.kantong || (r.jalur === 'LS' ? 'LS RM' : 'UP RM')); }
+function pilihKantong_(v, daftar) { v = String(v || ''); if (daftar.indexOf(v) < 0) throw galat_('VALIDATION', 'Pilih kas atau sumber dana.', { kantong: 'Pilih salah satu.' }); return v; }
 function barisTa_(t, ta) { return DB.all(t).filter(function (r) { return String(r.ta) === String(ta); }); }
 function trxAktif_(ta) { return barisTa_('TRANSAKSI', ta).filter(function (r) { return r.status !== 'Batal'; }); }
 
@@ -1652,8 +1675,8 @@ function posisi_(ta, m) {
   var o = {}, g = function (u, k, a) { var x = u + '|' + k + '|' + a; return o[x] || (o[x] = { u: String(u), k: k, a: String(a), pagu: 0, mut: 0, up: 0, ls: 0, pk: 0 }); };
   m.alok.forEach(function (x) { if (x[0] && x[0] !== '*') g(x[0], x[1], x[2]).pagu += x[3]; });
   barisTa_('MUTASI_PAGU', ta).forEach(function (r) { g(r.dari_unit, r.sub_key, r.akun).mut -= angka_(r.nilai); g(r.ke_unit, r.sub_key, r.akun).mut += angka_(r.nilai); });
-  trxAktif_(ta).forEach(function (t) { g(t.unit_id, t.sub_key, t.akun)[t.jalur === 'LS' ? 'ls' : 'up'] += angka_(t.bruto); });
-  panjar_(ta).forEach(function (p) { if (p.sisa) g(p.r.unit_id, p.r.sub_key, p.r.akun).pk += p.sisa; });
+  trxAktif_(ta).forEach(function (t) { if (t.unit_id) g(t.unit_id, t.sub_key, t.akun)[t.jalur === 'LS' ? 'ls' : 'up'] += angka_(t.bruto); });
+  panjar_(ta).forEach(function (p) { if (p.sisa && p.r.unit_id) g(p.r.unit_id, p.r.sub_key, p.r.akun).pk += p.sisa; });
   return Object.keys(o).map(function (x) { return o[x]; });
 }
 function sisa_(pos) { var o = {}; pos.forEach(function (x) { o[x.u + '|' + x.k + '|' + x.a] = x.pagu + x.mut - x.up - x.ls - x.pk; }); return o; }
@@ -1669,29 +1692,35 @@ function jagaPagu_(ta, m, awal) {
 }
 function rupiah_(n) { return 'Rp ' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
 
-function kasUp_(ta) {
-  var o = { modal: 0, kas: 0, belum: 0, proses: 0, panjar: 0, nBelum: 0, nPk: 0, nGup: 0 };
-  barisTa_('MODAL_UP', ta).forEach(function (r) { o.modal += angka_(r.nilai); });
+/** Kas satu kantong, atau jumlah semua kantong bila kt kosong. `masuk` = uang yang benar-benar diterima saat GUP cair (boleh berbeda dari nilai SPJ). */
+function kasUp_(ta, kt) {
+  var o = { modal: 0, kas: 0, belum: 0, proses: 0, panjar: 0, nBelum: 0, nPk: 0, nGup: 0 }, ini = function (r) { return !kt || kt_(r) === kt; };
+  barisTa_('MODAL_UP', ta).forEach(function (r) { if (ini(r)) o.modal += angka_(r.nilai); });
   o.kas = o.modal;
-  barisTa_('PENGAJUAN_GUP', ta).forEach(function (r) { if (r.status === 'Cair') o.kas += angka_(r.total); if (r.status === 'Proses') o.nGup++; });
+  barisTa_('PENGAJUAN_GUP', ta).forEach(function (r) { if (!ini(r)) return; if (r.status === 'Cair') { var v = masukGup_(r); o.kas += v; o.modal += v - angka_(r.total); } if (r.status === 'Proses') o.nGup++; });
   trxAktif_(ta).forEach(function (t) {
-    if (t.jalur !== 'UP') return; var v = angka_(t.bruto);
+    if (t.jalur !== 'UP' || !ini(t)) return; var v = angka_(t.bruto);
     if (!t.pk_id) o.kas -= v;
     if (t.status === 'Belum GUP') { o.belum += v; o.nBelum++; } else if (t.status === 'Proses GUP') o.proses += v;
   });
-  panjar_(ta).forEach(function (p) { if (p.r.batal === 'YA') return; o.kas -= angka_(p.r.nilai) - angka_(p.r.kembali); o.panjar += p.sisa; if (p.sisa > 0) o.nPk++; });
+  panjar_(ta).forEach(function (p) { if (p.r.batal === 'YA' || !ini(p.r)) return; o.kas -= angka_(p.r.nilai) - angka_(p.r.kembali); o.panjar += p.sisa; if (p.sisa > 0) o.nPk++; });
   return o;
 }
-function jagaKas_(ta, kasAwal) {
-  var k = kasUp_(ta).kas;
-  if (k < -0.5 && k < kasAwal - 0.5) throw galat_('KAS_KURANG', 'Kas UP tidak cukup. Tersedia ' + rupiah_(Math.max(0, kasAwal)) + '.', { bruto: 'Melebihi sisa kas UP.', nilai: 'Melebihi sisa kas UP.' });
+function masukGup_(r) { return r.masuk === '' || r.masuk == null ? angka_(r.total) : angka_(r.masuk); }
+function semuaKas_(ta) { var o = {}; KANTONG_KAS.forEach(function (k) { o[k] = kasUp_(ta, k).kas; }); return o; }
+/** Tolak bila kas salah satu kantong menjadi (lebih) negatif dibanding sebelum perubahan. */
+function jagaKas_(ta, awal) {
+  var kini = semuaKas_(ta);
+  KANTONG_KAS.forEach(function (k) { if (kini[k] < -0.5 && kini[k] < awal[k] - 0.5) throw galat_('KAS_KURANG', 'Kas ' + k + ' tidak cukup. Tersedia ' + rupiah_(Math.max(0, awal[k])) + '.', { bruto: 'Melebihi sisa kas ' + k + '.', nilai: 'Melebihi sisa kas ' + k + '.' }); });
 }
-function batchAktif_(ta) { return barisTa_('BATCH_UP', ta).filter(function (b) { return !b.tgl_tutup; }).sort(function (a, b) { return Number(b.urut) - Number(a.urut); })[0] || null; }
-function bukaBatch_(ta, tgl) {
-  var n = barisTa_('BATCH_UP', ta).reduce(function (a, b) { return Math.max(a, Number(b.urut)); }, 0) + 1;
-  var b = { id: idPendek_(), ta: ta, urut: n, kode: 'UP-' + ta + '-' + ('0' + n).slice(-2), tgl_mulai: tgl, kas_awal: kasUp_(ta).kas, tgl_tutup: '' };
+function batchAktif_(ta, kt) { return barisTa_('BATCH_UP', ta).filter(function (b) { return !b.tgl_tutup && kt_(b) === kt; }).sort(function (a, b) { return Number(b.urut) - Number(a.urut); })[0] || null; }
+function kodeBatch_(ta, kt, n) { return kt.replace(' ', '-') + '-' + ta + '-' + ('0' + n).slice(-2); }
+function bukaBatch_(ta, kt, tgl) {
+  var n = barisTa_('BATCH_UP', ta).reduce(function (a, b) { return kt_(b) === kt ? Math.max(a, Number(b.urut)) : a; }, 0) + 1;
+  var b = { id: idPendek_(), ta: ta, urut: n, kode: kodeBatch_(ta, kt, n), tgl_mulai: tgl, kas_awal: kasUp_(ta, kt).kas, tgl_tutup: '', kantong: kt };
   DB.insert('BATCH_UP', [b]); return b;
 }
+function wajibBatch_(ta, kt) { var b = batchAktif_(ta, kt); if (!b) throw galat_('VALIDATION', 'Kas ' + kt + ' tahun ' + ta + ' belum dibuka. Buka dulu di Revolving & GUP.', { kantong: 'Kas ini belum dibuka.' }); return b; }
 
 // ---------------------- validasi kecil ----------------------
 function hariIni_() { return nowIso_().slice(0, 10); }
@@ -1719,7 +1748,7 @@ function tulisSibuk_(ctx, p, fn) {
   var ta = String((p && p.ta) || ''); if (!/^\d{4}$/.test(ta)) throw galat_('VALIDATION', 'Tahun anggaran tidak valid.');
   return kunci_(function () {
     pastikanTaBuka_(ta);
-    var m = modelSibuk_(ta), awal = sisa_(posisi_(ta, m)), kas = kasUp_(ta).kas, hasil = fn(ta, m, konf_());
+    var m = modelSibuk_(ta), awal = sisa_(posisi_(ta, m)), kas = semuaKas_(ta), hasil = fn(ta, m, konf_());
     jagaPagu_(ta, m, awal); jagaKas_(ta, kas);
     return hasil;
   });
@@ -1727,6 +1756,11 @@ function tulisSibuk_(ctx, p, fn) {
 function ambilTa_(tab, id, ta, nama) { var r = DB.get(tab, id); if (!r || String(r.ta) !== ta) throw galat_('NOT_FOUND', nama + ' tidak ditemukan. Muat ulang halaman.'); return r; }
 function pos3_(p, m) {
   var f = {}, u = DB.get('MASTER_UNIT', p.unit_id), k = m.keg[p.sub_key], a = String(p.akun || '');
+  if (p.unit_id === 'LUAR' || p.unit_id === '') {   // kegiatan bidang lain yang dibayar dari kas AAKK: tanpa pagu unit
+    var l = m.luar[p.sub_key]; if (p.unit_id === '' && !l) f.unit_id = 'Pilih unit.'; else if (!l) f.sub_key = 'Pilih kegiatan.'; else if (!l.akun[a]) f.akun = 'Pilih akun.';
+    if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
+    return { unit_id: '', sub_key: l.k, akun: a };
+  }
   if (!u) f.unit_id = 'Pilih unit.'; if (!k) f.sub_key = 'Pilih kegiatan.'; if (!/^\d{6}$/.test(a) || (k && !k.akun[a])) f.akun = 'Pilih akun.';
   if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
   return { unit_id: String(u.id), sub_key: k.k, akun: a };
@@ -1735,47 +1769,50 @@ function pos3_(p, m) {
 // ---------------------- BACA ----------------------
 A['sibuk.kas'] = { roles: SIBUK_ROLES, fn: function (ctx, p) {
   if (!prop_('SIBUK_SPREADSHEET_ID')) return { siap: false };
-  var ta = String(p.ta || setting_('TA_AKTIF', '2026')), pj = {}, b = batchAktif_(ta);
+  var ta = String(p.ta || setting_('TA_AKTIF', '2026')), pj = {};
   barisTa_('TRANSAKSI_PAJAK', ta).forEach(function (r) { (pj[r.trx_id] = pj[r.trx_id] || []).push([String(r.jenis_id), r.nama, angka_(r.tarif), angka_(r.nilai)]); });
   return {
-    siap: true, ta: Number(ta), konf: konf_(), kas: kasUp_(ta), batch: b ? { kode: b.kode, mulai: b.tgl_mulai, awal: angka_(b.kas_awal) } : null, hari: hariIni_(),
+    siap: true, ta: Number(ta), konf: konf_(), kas: kasUp_(ta), hari: hariIni_(), kantong: KANTONG_KAS, kantongLs: KANTONG_LS,
+    kt: KANTONG_KAS.map(function (k) { var b = batchAktif_(ta, k), o = kasUp_(ta, k); o.id = k; o.batch = b ? { kode: b.kode, mulai: b.tgl_mulai, awal: angka_(b.kas_awal) } : null; return o; }).filter(function (o) { return o.batch; }),
+    impor: ringkasImpor_(ta), semuaBatch: barisTa_('BATCH_UP', ta).map(function (b) { return { id: b.id, kt: kt_(b), i: Number(b.urut), kode: b.kode, mulai: b.tgl_mulai, tutup: b.tgl_tutup, awal: angka_(b.kas_awal), im: b.impor || '' }; }).sort(function (a, z) { return a.kt === z.kt ? a.i - z.i : a.kt < z.kt ? -1 : 1; }),
     pajak: DB.all('JENIS_PAJAK').map(function (r) { return { id: String(r.id), n: r.nama, t: angka_(r.tarif), d: r.dasar, ket: r.keterangan, aktif: r.aktif !== 'TIDAK' }; }),
     trx: barisTa_('TRANSAKSI', ta).map(function (t) {
-      return { id: t.id, no: t.no_bukti, tgl: t.tanggal, j: t.jalur, u: String(t.unit_id), k: t.sub_key, a: String(t.akun), n: t.uraian, p: t.penerima, br: angka_(t.bruto), pj: angka_(t.pajak), nt: angka_(t.neto), s: t.status, g: t.gup_id, pk: t.pk_id, bl: t.balik_id, ref: t.no_ref, f: t.file_id ? t.file_nama : '', al: t.alasan, o: t.oleh, w: t.waktu, x: pj[t.id] || [] };
+      return { id: t.id, no: t.no_bukti, tgl: t.tanggal, j: t.jalur, u: String(t.unit_id), k: t.sub_key, a: String(t.akun), n: t.uraian, p: t.penerima, br: angka_(t.bruto), pj: angka_(t.pajak), nt: angka_(t.neto), s: t.status, g: t.gup_id, pk: t.pk_id, bl: t.balik_id, ref: t.no_ref, f: t.file_id ? t.file_nama : '', al: t.alasan, o: t.oleh, w: t.waktu, kt: kt_(t), im: t.impor || '', c: t.catatan || '', b: t.batch_id || '', x: pj[t.id] || [] };
     }).sort(function (a, z) { return a.tgl < z.tgl ? 1 : a.tgl > z.tgl ? -1 : a.w < z.w ? 1 : -1; }),
-    pk: panjar_(ta).map(function (x) { var r = x.r; return { id: r.id, no: r.no_pk, tgl: r.tanggal, u: String(r.unit_id), k: r.sub_key, a: String(r.akun), n: r.uraian, p: r.penerima, v: angka_(r.nilai), kb: angka_(r.kembali), spj: x.spj, sisa: x.sisa, batas: r.batas_spj, batal: r.batal === 'YA', al: r.alasan }; }).reverse(),
-    gup: barisTa_('PENGAJUAN_GUP', ta).map(function (r) { return { id: r.id, no: r.no_gup, tgl: r.tanggal, n: angka_(r.jumlah), v: angka_(r.total), s: r.status, cair: r.tgl_cair, ref: r.no_sp2d, al: r.alasan }; }).reverse(),
-    modal: barisTa_('MODAL_UP', ta).map(function (r) { return { tgl: r.tanggal, v: angka_(r.nilai), n: r.keterangan, o: r.oleh }; }).reverse(),
+    pk: panjar_(ta).map(function (x) { var r = x.r; return { id: r.id, no: r.no_pk, tgl: r.tanggal, u: String(r.unit_id), k: r.sub_key, a: String(r.akun), n: r.uraian, p: r.penerima, v: angka_(r.nilai), kb: angka_(r.kembali), spj: x.spj, sisa: x.sisa, batas: r.batas_spj, batal: r.batal === 'YA', al: r.alasan, kt: kt_(r), b: r.batch_id }; }).reverse(),
+    gup: barisTa_('PENGAJUAN_GUP', ta).map(function (r) { return { id: r.id, no: r.no_gup, tgl: r.tanggal, n: angka_(r.jumlah), v: angka_(r.total), s: r.status, cair: r.tgl_cair, ref: r.no_sp2d, al: r.alasan, kt: kt_(r), msk: masukGup_(r), b: r.batch_id }; }).reverse(),
+    modal: barisTa_('MODAL_UP', ta).map(function (r) { return { tgl: r.tanggal, v: angka_(r.nilai), n: r.keterangan, o: r.oleh, kt: kt_(r), im: r.impor || '' }; }).reverse(),
     mutasi: barisTa_('MUTASI_PAGU', ta).map(function (r) { return { k: r.sub_key, a: String(r.akun), d: String(r.dari_unit), ke: String(r.ke_unit), v: angka_(r.nilai), al: r.alasan, o: r.oleh, w: r.waktu }; }).reverse(),
-    saldo: barisTa_('SALDO_KAS', ta).map(function (r) { return { tgl: r.tanggal, bank: angka_(r.bank), tunai: angka_(r.tunai), pj: angka_(r.pajak_belum_setor), buku: angka_(r.buku), sel: angka_(r.selisih), n: r.catatan, o: r.oleh }; }).slice(-12).reverse()
+    saldo: barisTa_('SALDO_KAS', ta).map(function (r) { return { tgl: r.tanggal, bank: angka_(r.bank), tunai: angka_(r.tunai), pj: angka_(r.pajak_belum_setor), buku: angka_(r.buku), sel: angka_(r.selisih), n: r.catatan, o: r.oleh, kt: r.kantong || '' }; }).slice(-12).reverse()
   };
 } };
 
 // ---------------------- KAS UP ----------------------
-/** Membuka UP pertama di TA (nilainya dari pengaturan Kas UP awal). */
+/** Membuka kas satu kantong. Nilai bawaan ada di pengaturan, tetapi bisa diganti saat membuka. */
 A['sibuk.upBuka'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
-  return tulisSibuk_(ctx, p, function (ta, m, K) {
-    if (batchAktif_(ta)) throw galat_('VALIDATION', 'UP tahun ' + ta + ' sudah dibuka.');
-    var v = uang_(K.KAS_UP_AWAL, 'nilai', 'Kas UP awal'), tgl = tgl_(p.tanggal, ta);
-    DB.insert('MODAL_UP', [{ id: uuid_(), ta: ta, tanggal: tgl, nilai: v, keterangan: 'Kas UP awal', oleh: ctx.u.email, waktu: nowIso_() }]);
-    var b = bukaBatch_(ta, tgl); logSibuk_(ctx, ta, 'buka_up', b.kode, rupiah_(v)); return { kode: b.kode };
+  return tulisSibuk_(ctx, p, function (ta) {
+    var kt = pilihKantong_(p.kantong, KANTONG_KAS); if (batchAktif_(ta, kt)) throw galat_('VALIDATION', 'Kas ' + kt + ' tahun ' + ta + ' sudah dibuka.', { kantong: 'Sudah dibuka.' });
+    var v = uang_(p.nilai, 'nilai', 'Uang masuk'), tgl = tgl_(p.tanggal, ta);
+    DB.insert('MODAL_UP', [{ id: uuid_(), ta: ta, tanggal: tgl, nilai: v, keterangan: 'Kas awal', oleh: ctx.u.email, waktu: nowIso_(), kantong: kt }]);
+    var b = bukaBatch_(ta, kt, tgl); logSibuk_(ctx, ta, 'buka_up', b.kode, rupiah_(v)); return { kode: b.kode };
   });
 } };
 /** Menambah/mengurangi besaran UP (termasuk pengembalian sisa UP akhir tahun). Hanya Super Admin. */
 A['sibuk.upUbah'] = { roles: [ROLES.SUPERADMIN], tulis: true, fn: function (ctx, p) {
   return tulisSibuk_(ctx, p, function (ta) {
-    if (!batchAktif_(ta)) throw galat_('VALIDATION', 'Buka UP tahun ' + ta + ' lebih dulu.');
+    var kt = pilihKantong_(p.kantong, KANTONG_KAS); wajibBatch_(ta, kt);
     var v = uang_(p.nilai, 'nilai', 'Nilai') * (p.arah === 'kurang' ? -1 : 1), al = alasan_(p.alasan);
-    DB.insert('MODAL_UP', [{ id: uuid_(), ta: ta, tanggal: tgl_(p.tanggal, ta), nilai: v, keterangan: al, oleh: ctx.u.email, waktu: nowIso_() }]);
-    logSibuk_(ctx, ta, 'ubah_up', (v < 0 ? 'Kurang ' : 'Tambah ') + rupiah_(Math.abs(v)), al); return { ok: 1 };
+    DB.insert('MODAL_UP', [{ id: uuid_(), ta: ta, tanggal: tgl_(p.tanggal, ta), nilai: v, keterangan: al, oleh: ctx.u.email, waktu: nowIso_(), kantong: kt }]);
+    logSibuk_(ctx, ta, 'ubah_up', kt + (v < 0 ? ' kurang ' : ' tambah ') + rupiah_(Math.abs(v)), al); return { ok: 1 };
   });
 } };
 A['sibuk.saldoSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
   return tulisSibuk_(ctx, p, function (ta) {
     var n = function (k) { var v = Number(p[k] || 0), f = {}; if (!(v >= 0) || Math.round(v) !== v) { f[k] = 'Isi angka, minimal nol.'; throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f); } return v; };
-    var r = { id: uuid_(), ta: ta, tanggal: tgl_(p.tanggal, ta), bank: n('bank'), tunai: n('tunai'), pajak_belum_setor: n('pajak'), buku: kasUp_(ta).kas, catatan: teks_(p.catatan, 300), oleh: ctx.u.email, waktu: nowIso_() };
+    var kt = p.kantong ? pilihKantong_(p.kantong, KANTONG_KAS) : '';
+    var r = { id: uuid_(), ta: ta, kantong: kt, tanggal: tgl_(p.tanggal, ta), bank: n('bank'), tunai: n('tunai'), pajak_belum_setor: n('pajak'), buku: kasUp_(ta, kt).kas, catatan: teks_(p.catatan, 300), oleh: ctx.u.email, waktu: nowIso_() };
     r.selisih = r.bank + r.tunai - r.pajak_belum_setor - r.buku;
-    DB.insert('SALDO_KAS', [r]); logSibuk_(ctx, ta, 'cek_kas', r.tanggal, 'Selisih ' + (r.selisih < 0 ? '-' : '') + rupiah_(Math.abs(r.selisih))); return { selisih: r.selisih };
+    DB.insert('SALDO_KAS', [r]); logSibuk_(ctx, ta, 'cek_kas', (kt || 'Semua kas') + ' ' + r.tanggal, 'Selisih ' + (r.selisih < 0 ? '-' : '') + rupiah_(Math.abs(r.selisih))); return { selisih: r.selisih };
   });
 } };
 
@@ -1793,6 +1830,8 @@ A['sibuk.trxSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) 
       p.unit_id = pk.r.unit_id; p.sub_key = pk.r.sub_key;
     }
     var jalur = lama ? lama.jalur : pk ? 'UP' : p.jalur; if (jalur !== 'UP' && jalur !== 'LS') throw galat_('VALIDATION', 'Pilih jalur pembayaran.', { jalur: 'Pilih UP atau LS.' });
+    var kt = lama ? kt_(lama) : pk ? kt_(pk.r) : pilihKantong_(p.kantong, jalur === 'LS' ? KANTONG_LS : KANTONG_KAS), lamaPj = {};
+    if (lama) DB.all('TRANSAKSI_PAJAK').forEach(function (r) { if (r.trx_id === lama.id) lamaPj[r.jenis_id] = { id: r.jenis_id, nama: r.nama, tarif: r.tarif, dasar: r.dasar }; });
     var o = pos3_(p, m); o.tanggal = tgl_(p.tanggal, ta); o.uraian = teks_(p.uraian, 300); o.penerima = teks_(p.penerima, 120);
     if (o.uraian.length < 5) f.uraian = 'Tulis uraian pembayaran.'; if (o.penerima.length < 3) f.penerima = 'Isi nama penerima.';
     if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
@@ -1800,7 +1839,7 @@ A['sibuk.trxSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) 
     if (jalur === 'UP' && Number(K.BATAS_UP) > 0 && o.bruto > Number(K.BATAS_UP)) throw galat_('VALIDATION', 'Pembayaran UP ke satu penerima dibatasi ' + rupiah_(Number(K.BATAS_UP)) + '. Gunakan jalur LS.', { bruto: 'Melebihi batas ' + rupiah_(Number(K.BATAS_UP)) + '.' });
     if (pk && o.tanggal < pk.r.tanggal) throw galat_('VALIDATION', 'Tanggal SPJ tidak boleh sebelum tanggal panjar.', { tanggal: 'Panjar cair ' + pk.r.tanggal + '.' });
     var ada = {}, pajak = 0, rinci = (p.pajak || []).map(function (x) {
-      var j = DB.get('JENIS_PAJAK', x.id), v = Number(x.nilai); if (!j || (j.aktif === 'TIDAK' && !lama)) throw galat_('VALIDATION', 'Jenis pajak tidak tersedia.');
+      var j = DB.get('JENIS_PAJAK', x.id) || lamaPj[x.id], v = Number(x.nilai); if (!j || (j.aktif === 'TIDAK' && !lama)) throw galat_('VALIDATION', 'Jenis pajak tidak tersedia.');
       if (ada[x.id]) throw galat_('VALIDATION', j.nama + ' dipilih dua kali.'); ada[x.id] = 1;
       if (!(v >= 0) || Math.round(v) !== v) throw galat_('VALIDATION', 'Nilai ' + j.nama + ' harus angka tanpa desimal.');
       pajak += v; return { ta: ta, jenis_id: j.id, nama: j.nama, tarif: j.tarif, dasar: j.dasar, nilai: v };
@@ -1817,10 +1856,10 @@ A['sibuk.trxSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) 
       o.diubah = nowIso_(); DB.update('TRANSAKSI', id, o); DB.hapusJika('TRANSAKSI_PAJAK', function (r) { return r.trx_id === id; });
       logSibuk_(ctx, ta, 'ubah_trx', lama.no_bukti, beda.join('; '));
     } else {
-      var b = jalur === 'UP' ? batchAktif_(ta) : null; if (jalur === 'UP' && !b) throw galat_('VALIDATION', 'UP tahun ' + ta + ' belum dibuka. Buka dulu di Revolving & GUP.');
+      var b = jalur === 'UP' ? wajibBatch_(ta, kt) : null;
       var no = nomor_('TRANSAKSI', ta, K.FORMAT_KWITANSI, o.tanggal);
-      o.id = id; o.ta = ta; o.urut = no.urut; o.no_bukti = no.no; o.jalur = jalur; o.batch_id = b ? b.id : ''; o.status = jalur === 'UP' ? 'Belum GUP' : STATUS_LS[0]; o.pk_id = pk ? pk.r.id : ''; o.oleh = ctx.u.email; o.waktu = nowIso_();
-      DB.insert('TRANSAKSI', [o]); logSibuk_(ctx, ta, 'tambah_trx', o.no_bukti, jalur + ' ' + rupiah_(o.bruto) + ' · ' + o.penerima);
+      o.id = id; o.ta = ta; o.urut = no.urut; o.no_bukti = no.no; o.jalur = jalur; o.kantong = kt; o.batch_id = b ? b.id : ''; o.status = jalur === 'UP' ? 'Belum GUP' : STATUS_LS[0]; o.pk_id = pk ? pk.r.id : ''; o.oleh = ctx.u.email; o.waktu = nowIso_();
+      DB.insert('TRANSAKSI', [o]); logSibuk_(ctx, ta, 'tambah_trx', o.no_bukti, kt + ' ' + rupiah_(o.bruto) + ' · ' + o.penerima);
     }
     if (rinci.length) DB.insert('TRANSAKSI_PAJAK', rinci.map(function (r) { r.trx_id = id; return r; }));
     if (pk) { var x2 = panjar_(ta).filter(function (x) { return x.r.id === pk.r.id; })[0]; if (x2.sisa < 0) throw galat_('VALIDATION', 'SPJ melebihi sisa panjar. Kelebihannya dicatat sebagai transaksi UP biasa.', { bruto: 'Sisa panjar ' + rupiah_(x2.sisa + o.bruto) + '.' }); }
@@ -1842,8 +1881,9 @@ A['sibuk.trxBalik'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
     if (t.balik_id) throw galat_('VALIDATION', 'Transaksi ini sudah dibalik atau merupakan pembalik.');
     if (t.status !== 'Cair' && t.status !== 'SP2D') throw galat_('VALIDATION', 'Pembalik hanya untuk transaksi yang sudah cair atau SP2D.');
     if (tgl < t.tanggal) throw galat_('VALIDATION', 'Tanggal pembalik tidak boleh sebelum transaksinya.', { tanggal: 'Paling awal ' + t.tanggal + '.' });
-    var no = nomor_('TRANSAKSI', ta, K.FORMAT_KWITANSI, tgl), b = batchAktif_(ta), id = uuid_();
-    DB.insert('TRANSAKSI', [{ id: id, ta: ta, urut: no.urut, no_bukti: no.no, tanggal: tgl, jalur: t.jalur, batch_id: t.jalur === 'UP' ? b.id : '', unit_id: t.unit_id, sub_key: t.sub_key, akun: t.akun, uraian: teks_('Pembalik ' + t.no_bukti + ': ' + t.uraian, 300), penerima: t.penerima, bruto: -angka_(t.bruto), pajak: -angka_(t.pajak), neto: -angka_(t.neto), status: t.jalur === 'UP' ? 'Belum GUP' : 'SP2D', balik_id: t.id, alasan: al, oleh: ctx.u.email, waktu: nowIso_() }]);
+    if (t.impor === 'SALDO') throw galat_('VALIDATION', 'Saldo awal SAKTI tidak dibalik. Hitung ulang di Cek SAKTI.');
+    var no = nomor_('TRANSAKSI', ta, K.FORMAT_KWITANSI, tgl), b = t.jalur === 'UP' ? wajibBatch_(ta, kt_(t)) : null, id = uuid_();
+    DB.insert('TRANSAKSI', [{ id: id, ta: ta, urut: no.urut, no_bukti: no.no, tanggal: tgl, jalur: t.jalur, kantong: kt_(t), batch_id: b ? b.id : '', unit_id: t.unit_id, sub_key: t.sub_key, akun: t.akun, uraian: teks_('Pembalik ' + t.no_bukti + ': ' + t.uraian, 300), penerima: t.penerima, bruto: -angka_(t.bruto), pajak: -angka_(t.pajak), neto: -angka_(t.neto), status: t.jalur === 'UP' ? 'Belum GUP' : 'SP2D', balik_id: t.id, alasan: al, oleh: ctx.u.email, waktu: nowIso_() }]);
     var pj = DB.all('TRANSAKSI_PAJAK').filter(function (r) { return r.trx_id === t.id; }).map(function (r) { return { trx_id: id, ta: ta, jenis_id: r.jenis_id, nama: r.nama, tarif: r.tarif, dasar: r.dasar, nilai: -angka_(r.nilai) }; });
     if (pj.length) DB.insert('TRANSAKSI_PAJAK', pj);
     DB.update('TRANSAKSI', t.id, { balik_id: id }); logSibuk_(ctx, ta, 'balik_trx', t.no_bukti + ' → ' + no.no, al); return { no: no.no };
@@ -1888,14 +1928,14 @@ A['sibuk.buktiAmbil'] = { roles: SIBUK_ROLES, fn: function (ctx, p) {
 // ---------------------- PANJAR KERJA ----------------------
 A['sibuk.pkSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
   return tulisSibuk_(ctx, p, function (ta, m, K) {
-    var b = batchAktif_(ta), f = {}; if (!b) throw galat_('VALIDATION', 'UP tahun ' + ta + ' belum dibuka. Buka dulu di Revolving & GUP.');
+    var kt = pilihKantong_(p.kantong, KANTONG_KAS), b = wajibBatch_(ta, kt), f = {};
     var o = pos3_(p, m); o.tanggal = tgl_(p.tanggal, ta); o.uraian = teks_(p.uraian, 300); o.penerima = teks_(p.penerima, 120);
     if (o.uraian.length < 5) f.uraian = 'Tulis keperluan panjar.'; if (o.penerima.length < 3) f.penerima = 'Isi nama penerima.';
     if (Object.keys(f).length) throw galat_('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
     o.nilai = uang_(p.nilai, 'nilai', 'Nilai panjar');
     if (!p.yakin && barisTa_('PANJAR', ta).some(function (x) { return x.batal !== 'YA' && x.tanggal === o.tanggal && x.sub_key === o.sub_key && angka_(x.nilai) === o.nilai && String(x.penerima).toLowerCase() === o.penerima.toLowerCase(); })) throw galat_('MUNGKIN_GANDA', 'Sudah ada panjar dengan tanggal, penerima, kegiatan, dan nilai yang sama.');
     var no = nomor_('PANJAR', ta, K.FORMAT_PK, o.tanggal);
-    o.id = uuid_(); o.ta = ta; o.urut = no.urut; o.no_pk = no.no; o.batch_id = b.id; o.kembali = 0; o.batas_spj = hariKerja_(o.tanggal, Number(K.HARI_SPJ) || 0, libur_(K.LIBUR)); o.batal = ''; o.oleh = ctx.u.email; o.waktu = nowIso_();
+    o.id = uuid_(); o.ta = ta; o.urut = no.urut; o.no_pk = no.no; o.kantong = kt; o.batch_id = b.id; o.kembali = 0; o.batas_spj = hariKerja_(o.tanggal, Number(K.HARI_SPJ) || 0, libur_(K.LIBUR)); o.batal = ''; o.oleh = ctx.u.email; o.waktu = nowIso_();
     DB.insert('PANJAR', [o]); logSibuk_(ctx, ta, 'tambah_pk', o.no_pk, rupiah_(o.nilai) + ' · ' + o.penerima); return { no: o.no_pk, batas: o.batas_spj };
   });
 } };
@@ -1918,26 +1958,28 @@ A['sibuk.pkBatal'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
 // ---------------------- GUP ----------------------
 A['sibuk.gupAjukan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
   return tulisSibuk_(ctx, p, function (ta, m, K) {
-    var ids = p.ids || [], ada = {}, tot = 0, tgl = tgl_(p.tanggal, ta), b = batchAktif_(ta);
+    var ids = p.ids || [], ada = {}, tot = 0, tgl = tgl_(p.tanggal, ta), kt = '';
     if (!ids.length) throw galat_('VALIDATION', 'Pilih bukti yang akan diajukan.');
-    var L = ids.map(function (id) { var t = ambilTa_('TRANSAKSI', id, ta, 'Transaksi'); if (ada[id]) throw galat_('VALIDATION', 'Bukti ' + t.no_bukti + ' dikirim dua kali.'); ada[id] = 1; if (t.jalur !== 'UP' || t.status !== 'Belum GUP') throw galat_('VALIDATION', t.no_bukti + ' tidak berstatus Belum GUP. Muat ulang halaman.'); if (t.tanggal > tgl) throw galat_('VALIDATION', 'Tanggal pengajuan tidak boleh sebelum ' + t.no_bukti + '.', { tanggal: 'Ada bukti bertanggal ' + t.tanggal + '.' }); tot += angka_(t.bruto); return t; });
+    var L = ids.map(function (id) { var t = ambilTa_('TRANSAKSI', id, ta, 'Transaksi'); if (ada[id]) throw galat_('VALIDATION', 'Bukti ' + t.no_bukti + ' dikirim dua kali.'); ada[id] = 1; if (t.jalur !== 'UP' || t.status !== 'Belum GUP') throw galat_('VALIDATION', t.no_bukti + ' tidak berstatus Belum GUP. Muat ulang halaman.'); if (t.tanggal > tgl) throw galat_('VALIDATION', 'Tanggal pengajuan tidak boleh sebelum ' + t.no_bukti + '.', { tanggal: 'Ada bukti bertanggal ' + t.tanggal + '.' }); if (kt && kt !== kt_(t)) throw galat_('VALIDATION', 'Satu pengajuan hanya untuk satu kas. Pilih bukti ' + kt + ' saja.'); kt = kt_(t); tot += angka_(t.bruto); return t; });
+    var b = wajibBatch_(ta, kt);
     var tanpa = L.filter(function (t) { return !t.file_id && !t.balik_id; });
     if (K.WAJIB_BUKTI === 'YA' && tanpa.length) throw galat_('VALIDATION', tanpa.length + ' transaksi belum punya pindaian bukti: ' + tanpa.slice(0, 3).map(function (t) { return t.no_bukti; }).join(', ') + (tanpa.length > 3 ? ', …' : '') + '.');
     if (!(tot > 0)) throw galat_('VALIDATION', 'Total pengajuan harus lebih dari nol.');
-    var no = nomor_('PENGAJUAN_GUP', ta, K.FORMAT_GUP, tgl), g = { id: uuid_(), ta: ta, urut: no.urut, no_gup: no.no, tanggal: tgl, batch_id: b ? b.id : '', jumlah: L.length, total: tot, status: 'Proses', oleh: ctx.u.email, waktu: nowIso_() };
+    var no = nomor_('PENGAJUAN_GUP', ta, K.FORMAT_GUP, tgl), g = { id: uuid_(), ta: ta, urut: no.urut, no_gup: no.no, tanggal: tgl, batch_id: b.id, kantong: kt, masuk: '', jumlah: L.length, total: tot, status: 'Proses', oleh: ctx.u.email, waktu: nowIso_() };
     DB.insert('PENGAJUAN_GUP', [g]); L.forEach(function (t) { DB.update('TRANSAKSI', t.id, { status: 'Proses GUP', gup_id: g.id }); });
-    logSibuk_(ctx, ta, 'ajukan_gup', g.no_gup, L.length + ' bukti, ' + rupiah_(tot)); return { id: g.id, no: g.no_gup };
+    logSibuk_(ctx, ta, 'ajukan_gup', g.no_gup, kt + ' · ' + L.length + ' bukti, ' + rupiah_(tot)); return { id: g.id, no: g.no_gup };
   });
 } };
 A['sibuk.gupCair'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
   return tulisSibuk_(ctx, p, function (ta) {
-    var g = ambilTa_('PENGAJUAN_GUP', p.id, ta, 'Pengajuan GUP'), tgl = tgl_(p.tanggal, ta), ref = teks_(p.no_sp2d, 60), b = batchAktif_(ta);
+    var g = ambilTa_('PENGAJUAN_GUP', p.id, ta, 'Pengajuan GUP'), tgl = tgl_(p.tanggal, ta), ref = teks_(p.no_sp2d, 60), kt = kt_(g), b = batchAktif_(ta, kt), msk = p.masuk === undefined || p.masuk === '' ? angka_(g.total) : Number(p.masuk);
     if (g.status !== 'Proses') throw galat_('VALIDATION', 'Pengajuan ini berstatus ' + g.status + '.');
+    if (!(msk >= 0) || Math.round(msk) !== msk || msk > 1e12) throw galat_('VALIDATION', 'Uang masuk harus angka tanpa desimal, minimal nol.', { masuk: 'Isi angka, minimal nol.' });
     if (tgl < g.tanggal) throw galat_('VALIDATION', 'Tanggal cair tidak boleh sebelum tanggal pengajuan.', { tanggal: 'Diajukan ' + g.tanggal + '.' });
-    DB.update('PENGAJUAN_GUP', g.id, { status: 'Cair', tgl_cair: tgl, no_sp2d: ref });
+    DB.update('PENGAJUAN_GUP', g.id, { status: 'Cair', tgl_cair: tgl, no_sp2d: ref, masuk: msk });
     trxAktif_(ta).forEach(function (t) { if (t.gup_id === g.id) DB.update('TRANSAKSI', t.id, { status: 'Cair' }); });
     if (b) DB.update('BATCH_UP', b.id, { tgl_tutup: tgl });
-    var n = bukaBatch_(ta, tgl); logSibuk_(ctx, ta, 'cair_gup', g.no_gup, rupiah_(angka_(g.total)) + ' · batch ' + n.kode); return { kode: n.kode };
+    var n = bukaBatch_(ta, kt, tgl); logSibuk_(ctx, ta, 'cair_gup', g.no_gup, 'SPJ ' + rupiah_(angka_(g.total)) + ', uang masuk ' + rupiah_(msk) + ' · batch ' + n.kode); return { kode: n.kode };
   });
 } };
 A['sibuk.gupBatal'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
@@ -1964,7 +2006,7 @@ A['sibuk.mutasiSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, 
 A['sibuk.konfSimpan'] = { roles: [ROLES.SUPERADMIN], tulis: true, fn: function (ctx, p) {
   var kv = p.kv || {}, f = {}, sah = {}; KONF_SIBUK.forEach(function (r) { if (kv[r[0]] !== undefined) sah[r[0]] = teks_(kv[r[0]], r[0] === 'LIBUR' ? 2000 : 120); });
   var bulat = function (k, a, b, kosong) { if (sah[k] === undefined || (kosong && sah[k] === '')) return; var n = Number(sah[k]); if (sah[k] === '' || Math.round(n) !== n || n < a || n > b) f[k] = 'Isi angka ' + a + ' sampai ' + String(b).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '.'; };
-  bulat('KAS_UP_AWAL', 1, 1e11); bulat('BATAS_UP', 0, 1e11, true); bulat('HARI_SPJ', 1, 90); bulat('AMBANG_KUNING', 1, 100); bulat('AMBANG_MERAH', 1, 100);
+  bulat('KAS_UP_RM', 1, 1e11); bulat('KAS_UP_PNBP', 1, 1e11); bulat('BATAS_UP', 0, 1e11, true); bulat('HARI_SPJ', 1, 90); bulat('AMBANG_KUNING', 1, 100); bulat('AMBANG_MERAH', 1, 100);
   if (sah.WAJIB_BUKTI !== undefined && ['YA', 'TIDAK'].indexOf(sah.WAJIB_BUKTI) < 0) f.WAJIB_BUKTI = 'Pilih salah satu.';
   ['FORMAT_KWITANSI', 'FORMAT_PK', 'FORMAT_GUP'].forEach(function (k) { if (sah[k] !== undefined && (sah[k].indexOf('{no}') < 0 || sah[k].indexOf('{ta}') < 0)) f[k] = 'Harus memuat {no} dan {ta}.'; });
   if (sah.LIBUR) { var salah = sah.LIBUR.split(/[\s,;]+/).filter(function (x) { return x && !/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(x); }); if (salah.length) f.LIBUR = 'Format tanggal salah: ' + salah.slice(0, 3).join(', ') + '. Contoh 2027-01-01.'; }
@@ -1991,6 +2033,153 @@ A['sibuk.pajakSimpan'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p
       else { o.id = idPendek_(); DB.insert('JENIS_PAJAK', [o]); logSibuk_(ctx, '', 'tambah_pajak', o.nama, o.tarif + '% · dasar ' + o.dasar); }
     });
     return { n: items.length };
+  });
+} };
+
+// ============================================================================================
+// BAGIAN 3 — IMPOR BKU, SALDO AWAL SAKTI, PINDAH UNIT
+// ============================================================================================
+/**
+ * Impor BKU memasukkan catatan yang sudah terjadi, jadi batas pagu dan kas TIDAK menolak; yang melebihi pagu dilaporkan.
+ * Semua baris hasil impor ditandai kolom `impor` ('BKU' atau 'SALDO'), sehingga dapat diganti atau dihapus tanpa menyentuh catatan yang diketik.
+ */
+function ringkasImpor_(ta) {
+  var T = barisTa_('TRANSAKSI', ta), b = T.filter(function (t) { return t.impor === 'BKU'; }), s = T.filter(function (t) { return t.impor === 'SALDO'; });
+  if (!b.length && !s.length) return null;
+  return { n: b.length, v: b.reduce(function (a, t) { return a + angka_(t.bruto); }, 0), w: b.length ? b[0].waktu : '', o: b.length ? b[0].oleh : '', nSaldo: s.length, vSaldo: s.reduce(function (a, t) { return a + angka_(t.bruto); }, 0), wSaldo: s.length ? s[0].waktu : '' };
+}
+/** Kas sudah dipakai lewat aplikasi (bukan dari impor)? Batch kosong yang baru dibuka tidak dihitung. */
+function kasDipakai_(ta) {
+  return trxAktif_(ta).some(function (t) { return !t.impor && t.jalur === 'UP'; }) || barisTa_('PANJAR', ta).some(function (r) { return r.batal !== 'YA'; }) || barisTa_('PENGAJUAN_GUP', ta).some(function (r) { return !r.impor && r.status !== 'Batal'; }) || trxAktif_(ta).some(function (t) { return t.impor === 'BKU' && t.balik_id; }) ||
+    (!!ringkasImpor_(ta) && barisTa_('BATCH_UP', ta).some(function (b) { return !b.impor; }));
+}
+function hapusImpor_(ta) {
+  var id = {}; barisTa_('TRANSAKSI', ta).forEach(function (t) { if (t.impor) id[t.id] = 1; });
+  DB.hapusJika('TRANSAKSI_PAJAK', function (r) { return id[r.trx_id]; }); DB.hapusJika('TRANSAKSI', function (r) { return id[r.id]; });
+  ['MODAL_UP', 'BATCH_UP', 'PENGAJUAN_GUP'].forEach(function (t) { DB.hapusJika(t, function (r) { return String(r.ta) === ta && r.impor; }); });
+}
+/**
+ * Saldo awal: selisih realisasi SAKTI dengan catatan SIBUK yang seharusnya sudah ada di SAKTI, per unit × kegiatan × akun.
+ * Umumnya pembayaran LS yang tidak dicatat di BKU. Setelah ini, sisa pagu = pagu − realisasi SAKTI − yang belum masuk SAKTI.
+ *   c = sudah cair / SP2D, q = GUP masih diproses, s = realisasi SAKTI, e = bagian q yang belum tampak di SAKTI (c+q−s, maksimal q)
+ *   penyesuaian tiap unit = s − c − q + e
+ */
+function hitungSaldo_(ctx, ta) {
+  DB.hapusJika('TRANSAKSI', function (r) { return String(r.ta) === ta && r.impor === 'SALDO'; });
+  var m = modelSibuk_(ta), P = {}, g = function (u, k, a) { var x = u + '|' + k + '|' + a; return P[x] || (P[x] = { u: u, k: k, a: a, s: 0, c: 0, q: 0 }); }, besar = {}, n = { baris: 0, tambah: 0, kurang: 0, tanpaUnit: 0 }, rows = [], now = nowIso_(), hari = hariIni_();
+  if (!m.bulan) return n;
+  m.alok.forEach(function (x) { if (x[0] && x[0] !== '*') { var y = x[1] + '|' + x[2], b = besar[y]; if (!b || x[3] > b[1]) besar[y] = [x[0], x[3]]; if (!besar[x[1]] || x[3] > besar[x[1]][1]) besar[x[1]] = [x[0], x[3]]; } });
+  m.alok.forEach(function (x) {   // realisasi tanpa unit jelas ditaruh di unit pemegang pagu terbesar akun itu
+    if (!x[4]) return; var u = x[0] && x[0] !== '*' ? x[0] : ((besar[x[1] + '|' + x[2]] || besar[x[1]] || [''])[0]);
+    if (!u) { n.tanpaUnit += x[4]; return; } g(u, x[1], x[2]).s += x[4];
+  });
+  trxAktif_(ta).forEach(function (t) { if (!t.unit_id) return; var y = g(String(t.unit_id), t.sub_key, String(t.akun)); if (t.status === 'Cair' || t.status === 'SP2D') y.c += angka_(t.bruto); else if (t.status === 'Proses GUP') y.q += angka_(t.bruto); });
+  var akhir = new Date(Date.UTC(Number(ta), m.bulan, 0)).toISOString().slice(0, 10); if (akhir > hari) akhir = hari;
+  // Dihitung per kegiatan × akun dulu, lalu dibagi ke unit, karena unit di catatan bisa berbeda dari unit di rincian SAKTI.
+  var A1 = {}; Object.keys(P).sort().forEach(function (x) { var y = P[x], z = y.k + '|' + y.a, t = A1[z] || (A1[z] = { s: 0, c: 0, q: 0, u: [] }); t.s += y.s; t.c += y.c; t.q += y.q; t.u.push(y); });
+  Object.keys(A1).sort().forEach(function (z) {
+    var t = A1[z], sisa = Math.min(t.q, Math.max(0, t.c + t.q - t.s));   // bagian GUP diproses yang belum tampak di SAKTI
+    t.u.sort(function (a, b) { return (b.c + b.q - b.s) - (a.c + a.q - a.s); }).forEach(function (y) { y.e = Math.min(sisa, y.q); sisa -= y.e; });
+    t.u.forEach(function (y) {
+      var v = Math.round(y.s - y.c - y.q + y.e); if (!v) return;
+      n.baris++; if (v > 0) n.tambah += v; else n.kurang -= v;
+      rows.push({ id: uuid_(), ta: ta, urut: 0, no_bukti: 'SALDO/' + ('00' + n.baris).slice(-3), tanggal: akhir, jalur: 'LS', kantong: 'LS SAKTI', batch_id: '', unit_id: y.u, sub_key: y.k, akun: y.a, uraian: v > 0 ? 'Realisasi SAKTI yang tidak tercatat di SIBUK, umumnya pembayaran LS' : 'Penyesuaian: di SAKTI realisasi akun atau unit ini lebih kecil daripada catatan SIBUK', penerima: 'Rekap SAKTI', bruto: v, pajak: 0, neto: v, status: 'SP2D', gup_id: '', pk_id: '', balik_id: '', no_ref: '', oleh: ctx.u.email, waktu: now, impor: 'SALDO', catatan: '' });
+    });
+  });
+  if (rows.length) DB.insert('TRANSAKSI', rows);
+  return n;
+}
+function lebihPagu_(ta, m) {
+  return posisi_(ta, m).filter(function (x) { return x.pagu + x.mut - x.up - x.ls - x.pk < -0.5; }).map(function (x) { return [x.u, x.k, x.a, x.pagu + x.mut, x.up + x.ls + x.pk]; }).sort(function (a, b) { return (a[3] - a[4]) - (b[3] - b[4]); });
+}
+
+/**
+ * p = { ta, uji, ganti, saldo, nama_file, pagu:[item paguSimpan], batch:[{kt,i,tgl,masuk,selisih,st,ket}], trx:[{kode,kt,b,tgl,n,p,u,k,a,v,ppn,pph,c}] }
+ * uji:true menghitung hasilnya tanpa menyimpan apa pun.
+ */
+A['sibuk.imporBku'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  var ta = String(p.ta || ''), B = Array.isArray(p.batch) ? p.batch : [], L = Array.isArray(p.trx) ? p.trx : [], STB = ['Cair', 'Proses GUP', 'Belum GUP'];
+  if (!/^\d{4}$/.test(ta)) throw galat_('VALIDATION', 'Tahun anggaran tidak valid.');
+  if (!L.length) throw galat_('VALIDATION', 'Berkas tidak memuat transaksi.');
+  if (L.length > 5000 || B.length > 200) throw galat_('VALIDATION', 'Berkas terlalu besar. Maksimal 5.000 transaksi.');
+  return kunci_(function () {
+    pastikanTaBuka_(ta);
+    if (kasDipakai_(ta)) throw galat_('SUDAH_DIPAKAI', 'Kas TA ' + ta + ' sudah dipakai untuk transaksi, panjar, atau GUP di aplikasi, sehingga BKU tidak bisa diimpor lagi. Catat sisanya lewat Transaksi baru.');
+    var lama = {}, adaLama = false; barisTa_('TRANSAKSI', ta).forEach(function (t) { if (t.impor === 'BKU') { adaLama = true; lama[t.no_bukti] = t; } });
+    if (adaLama && !p.ganti && !p.uji) throw galat_('SUDAH_IMPOR', 'BKU TA ' + ta + ' sudah pernah diimpor. Pilih ganti bila ingin menimpanya.');
+    var m = modelSibuk_(ta); if (!Object.keys(m.keg).length) throw galat_('VALIDATION', 'Impor laporan SAKTI TA ' + ta + ' dulu.');
+    hapusImpor_(ta); DB.hapusJika('BATCH_UP', function (r) { return String(r.ta) === ta; }); DB.hapusJika('MODAL_UP', function (r) { return String(r.ta) === ta; });   // batch kosong yang terlanjur dibuka
+    if (p.pagu && p.pagu.length) { terapkanPagu_(ctx, ta, m, p.pagu); m = modelSibuk_(ta); }
+
+    var salah = [], ada = {}, now = nowIso_(), hari = hariIni_(), kas = {}, tglSah = function (s) { try { return tgl_(s, ta); } catch (e) { return ''; } };
+    B.forEach(function (b) {
+      var kt = String(b.kt), i = Number(b.i), nm = 'Batch ' + teks_(kt, 12) + ' ' + teks_(b.i, 4);
+      if (KANTONG_KAS.indexOf(kt) < 0) return salah.push(nm + ': kas tidak dikenal'); var K = kas[kt] || (kas[kt] = []);
+      if (!(i > 0) || Math.round(i) !== i || K[i]) return salah.push(nm + ': nomor batch salah atau ganda');
+      if (!tglSah(b.tgl)) salah.push(nm + ': tanggal tidak valid'); if (STB.indexOf(b.st) < 0) salah.push(nm + ': status tidak dikenal');
+      if (!(Number(b.masuk) >= 0) || Math.round(Number(b.masuk)) !== Number(b.masuk)) salah.push(nm + ': uang masuk tidak valid'); if (Math.round(Number(b.selisih || 0)) !== Number(b.selisih || 0)) salah.push(nm + ': selisih tidak valid');
+      K[i] = { b: b, id: idPendek_(), gup: b.st === 'Belum GUP' ? '' : uuid_(), trx: [], tot: 0, akhir: '' };
+    });
+    Object.keys(kas).forEach(function (kt) { for (var i = 1; i < kas[kt].length; i++) if (!kas[kt][i]) { salah.push('Batch ' + kt + ' ' + i + ' tidak ada'); break; } });
+    var trx = [], pajak = [], total = { UP: 0, LS: 0 }, luar = { n: 0, v: 0 }, tanpaAkun = 0;
+    L.forEach(function (r, ix) {
+      var kode = teks_(r.kode, 40), nm = kode || 'Baris ' + (ix + 1), kt = String(r.kt || ''), ls = KANTONG_LS.indexOf(kt) >= 0, K = ls ? null : (kas[kt] || [])[Number(r.b)], v = Number(r.v), ppn = Number(r.ppn || 0), pph = Number(r.pph || 0), a = String(r.a || ''), kg = m.keg[r.k], lr = m.luar[r.k], u = '', tg = tglSah(r.tgl), old = lama[kode];
+      if (!kode || ada[kode]) return salah.push(nm + ': kode kosong atau ganda'); ada[kode] = 1;
+      if (!ls && !K) return salah.push(nm + ': batch tidak ada di daftar'); if (!tg) salah.push(nm + ': tanggal tidak valid atau belum terjadi');
+      if (!(v > 0) || Math.round(v) !== v || v > 1e12) return salah.push(nm + ': nilai tidak valid'); if (!(ppn >= 0 && pph >= 0) || Math.round(ppn + pph) !== ppn + pph || ppn + pph >= v) return salah.push(nm + ': pajak tidak valid');
+      if (!/^\d{6}$/.test(a)) return salah.push(nm + ': akun harus 6 angka'); if (!kg && !lr) return salah.push(nm + ': kegiatan ' + teks_(r.k, 20) + ' tidak ada di SAKTI');
+      if (kg) { u = String(old && old.diubah && old.unit_id ? old.unit_id : r.u || ''); if (!DB.get('MASTER_UNIT', u)) return salah.push(nm + ': unit belum ditentukan'); if (!kg.akun[a]) tanpaAkun++; } else { luar.n++; luar.v += v; }
+      var o = { id: old ? old.id : uuid_(), ta: ta, urut: 0, no_bukti: kode, tanggal: tg, jalur: ls ? 'LS' : 'UP', kantong: kt, batch_id: K ? K.id : '', unit_id: u, sub_key: r.k, akun: a, uraian: teks_(r.n, 300) || 'Tanpa uraian', penerima: teks_(r.p, 120) || 'Tidak disebut di BKU', bruto: v, pajak: ppn + pph, neto: v - ppn - pph, status: ls ? STATUS_LS[0] : K.b.st, gup_id: K ? K.gup : '', pk_id: '', balik_id: '', no_ref: '', file_id: old ? old.file_id : '', file_nama: old ? old.file_nama : '', file_mime: old ? old.file_mime : '', alasan: '', oleh: ctx.u.email, waktu: now, diubah: old && old.diubah ? old.diubah : '', impor: 'BKU', catatan: teks_(r.c, 500) };
+      trx.push(o); total[o.jalur] += v; if (K) { K.tot += v; K.trx.push(o); if (tg > K.akhir) K.akhir = tg; }
+      [['ppn', 'PPN', ppn], ['pph', 'PPh', pph]].forEach(function (x) { if (x[2]) pajak.push({ trx_id: o.id, ta: ta, jenis_id: 'bku-' + x[0], nama: x[1], tarif: '', dasar: 'BRUTO', nilai: x[2] }); });
+    });
+    if (salah.length) throw galat_('VALIDATION', salah.length + ' baris perlu diperbaiki: ' + salah.slice(0, 8).join('; ') + (salah.length > 8 ? '; dan ' + (salah.length - 8) + ' lainnya.' : '.'));
+
+    var modal = [], batch = [], gup = [];
+    Object.keys(kas).forEach(function (kt) {
+      var saldo = 0;
+      kas[kt].forEach(function (x, i) {
+        var b = x.b, nx = kas[kt][i + 1], m0 = Number(b.masuk), sl = Number(b.selisih || 0), tambah = function (v, k) { if (v) modal.push({ id: uuid_(), ta: ta, tanggal: b.tgl, nilai: v, keterangan: teks_(k, 300), oleh: ctx.u.email, waktu: now, kantong: kt, impor: 'BKU' }); };
+        saldo += m0 + sl;
+        if (i === 1) tambah(m0, 'Uang masuk pertama. ' + (b.ket || '')); else if (kas[kt][i - 1].b.st !== 'Cair') tambah(m0, 'Uang masuk batch ' + i + '. ' + (b.ket || ''));
+        tambah(sl, 'Selisih saldo awal batch ' + i + ' di BKU. ' + (b.ket || ''));
+        batch.push({ id: x.id, ta: ta, urut: i, kode: kodeBatch_(ta, kt, i), tgl_mulai: b.tgl, kas_awal: saldo, tgl_tutup: nx ? nx.b.tgl : '', kantong: kt, impor: 'BKU' });
+        saldo -= x.tot;
+        if (x.gup && x.trx.length) { var tc = b.st === 'Cair' ? (nx && nx.b.tgl >= x.akhir ? nx.b.tgl : x.akhir) : ''; gup.push({ id: x.gup, ta: ta, urut: 0, no_gup: 'SPJ ' + kodeBatch_(ta, kt, i), tanggal: x.akhir, batch_id: x.id, jumlah: x.trx.length, total: x.tot, status: b.st === 'Cair' ? 'Cair' : 'Proses', tgl_cair: tc, no_sp2d: '', alasan: teks_(b.ket, 300), oleh: ctx.u.email, waktu: now, kantong: kt, masuk: b.st === 'Cair' ? (nx ? Number(nx.b.masuk) : 0) : '', impor: 'BKU' }); }
+      });
+    });
+    DB.insert('MODAL_UP', modal); DB.insert('BATCH_UP', batch); if (gup.length) DB.insert('PENGAJUAN_GUP', gup);
+    DB.insert('TRANSAKSI', trx); if (pajak.length) DB.insert('TRANSAKSI_PAJAK', pajak);
+    var saldoAwal = p.saldo ? hitungSaldo_(ctx, ta) : null, akhirKas = {}; Object.keys(kas).forEach(function (kt) { akhirKas[kt] = kasUp_(ta, kt); });
+    var hasil = { trx: trx.length, up: total.UP, ls: total.LS, nLs: trx.filter(function (t) { return t.jalur === 'LS'; }).length, batch: batch.length, kas: akhirKas, luar: luar, saldo: saldoAwal, lebih: lebihPagu_(ta, m), tanpaAkun: tanpaAkun, ganti: adaLama, hari: hari };
+    if (p.uji) { _PEND = {}; _LOG = {}; _DB = {}; hasil.uji = true; return hasil; }
+    logSibuk_(ctx, ta, 'impor_bku', trx.length + ' transaksi', teks_(p.nama_file, 120) + ' · UP dan TUP ' + rupiah_(total.UP) + ', LS ' + rupiah_(total.LS) + (adaLama ? ' · mengganti impor sebelumnya' : '')); audit_(ctx, 'impor_bku', 'SIBUK', { ta: ta, baris: trx.length });
+    return hasil;
+  });
+} };
+A['sibuk.imporHapus'] = { roles: [ROLES.SUPERADMIN], tulis: true, fn: function (ctx, p) {
+  var ta = String(p.ta || ''), al = alasan_(p.alasan);
+  return kunci_(function () {
+    pastikanTaBuka_(ta); var r = ringkasImpor_(ta); if (!r) throw galat_('NOT_FOUND', 'Tidak ada data impor BKU untuk TA ' + ta + '.');
+    if (kasDipakai_(ta)) throw galat_('SUDAH_DIPAKAI', 'Sudah ada transaksi, panjar, atau GUP baru setelah impor. Data impor tidak bisa dihapus lagi.');
+    hapusImpor_(ta); logSibuk_(ctx, ta, 'hapus_impor', r.n + ' transaksi', al); audit_(ctx, 'hapus_impor', 'SIBUK', { ta: ta }); return { n: r.n };
+  });
+} };
+/** Dipakai setelah laporan SAKTI yang lebih baru diimpor. */
+A['sibuk.saldoHitung'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  var ta = String(p.ta || ''); if (!/^\d{4}$/.test(ta)) throw galat_('VALIDATION', 'Tahun anggaran tidak valid.');
+  return kunci_(function () { pastikanTaBuka_(ta); var n = hitungSaldo_(ctx, ta); logSibuk_(ctx, ta, 'saldo_sakti', n.baris + ' penyesuaian', 'Tambah ' + rupiah_(n.tambah) + ', kurang ' + rupiah_(n.kurang)); return n; });
+} };
+/** Memindahkan unit satu transaksi (nilai dan status tidak berubah), juga untuk transaksi yang sudah cair. */
+A['sibuk.trxUnit'] = { roles: SIBUK_ROLES, tulis: true, fn: function (ctx, p) {
+  return tulisSibuk_(ctx, p, function (ta) {
+    var t = ambilTa_('TRANSAKSI', p.id, ta, 'Transaksi'), u = DB.get('MASTER_UNIT', p.unit_id);
+    if (!u || u.aktif === 'TIDAK') throw galat_('VALIDATION', 'Pilih unit.', { unit_id: 'Pilih unit.' });
+    if (!t.unit_id || t.status === 'Batal' || t.pk_id || t.balik_id || t.impor === 'SALDO') throw galat_('VALIDATION', 'Unit transaksi ini tidak dapat dipindahkan.');
+    if (String(t.unit_id) === String(u.id)) throw galat_('VALIDATION', 'Pilih unit yang berbeda.', { unit_id: 'Sama dengan unit sekarang.' });
+    var l = DB.get('MASTER_UNIT', t.unit_id); DB.update('TRANSAKSI', t.id, { unit_id: String(u.id), diubah: nowIso_() });
+    if (barisTa_('TRANSAKSI', ta).some(function (x) { return x.impor === 'SALDO'; })) hitungSaldo_(ctx, ta);
+    logSibuk_(ctx, ta, 'pindah_unit', t.no_bukti, (l ? l.nama : '-') + ' → ' + u.nama); return { ok: 1 };
   });
 } };
 

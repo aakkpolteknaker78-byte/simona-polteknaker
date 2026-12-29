@@ -58,7 +58,10 @@
     Sheet.prototype.getLastColumn = function () { var m = 0; this.d.forEach(function (r) { if (r) for (var j = r.length - 1; j >= 0; j--) if (r[j] !== '' && r[j] != null) { m = Math.max(m, j + 1); break; } }); return m; };
     Sheet.prototype.getMaxRows = function () { return Math.max(st.sheets[this.ss.id][this.name].max, this.d.length); };
     Sheet.prototype.insertRowsAfter = function (a, n) { st.sheets[this.ss.id][this.name].max = this.getMaxRows() + n; return this; };
-    Sheet.prototype.getRange = function (r, c, nr, nc) { return new Range(this, r, c, nr || 1, nc || 1); };
+    Sheet.prototype.getMaxColumns = function () { return Math.max(st.sheets[this.ss.id][this.name].maxc || 26, this.getLastColumn()); };
+    Sheet.prototype.insertColumnsAfter = function (a, n) { st.sheets[this.ss.id][this.name].maxc = this.getMaxColumns() + n; return this; };
+    // Sama seperti Google Sheets: rentang di luar ukuran tab (bawaan 1000 baris x 26 kolom) ditolak.
+    Sheet.prototype.getRange = function (r, c, nr, nc) { nr = nr || 1; nc = nc || 1; if (r < 1 || c < 1 || r + nr - 1 > this.getMaxRows() || c + nc - 1 > this.getMaxColumns()) throw new Error('The coordinates of the range are outside the dimensions of the sheet. (' + this.name + ' ' + [r, c, nr, nc] + ')'); return new Range(this, r, c, nr, nc); };
     Sheet.prototype.getDataRange = function () { return new Range(this, 1, 1, Math.max(1, this.getLastRow()), Math.max(1, this.getLastColumn())); };
     Sheet.prototype.setFrozenRows = function () { return this; };
     function SS(id) { this.id = id; }

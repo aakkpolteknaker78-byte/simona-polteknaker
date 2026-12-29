@@ -89,6 +89,27 @@ var SimonaParser = (function () {
     });
     return out;
   }
-  return { parseSakti: parseSakti, parseHistoris: parseHistoris, parseRpd: parseRpd, levelOf: levelOf, BULAN: BULAN };
+  /* Berkas BKU siap impor (SIBUK): lembar BATCH dan TRANSAKSI, dibaca menurut judul kolom. Hasil: { batch, trx } atau { salah }. */
+  function tglIso(v) {
+    if (v instanceof Date) return v.getFullYear() + '-' + ('0' + (v.getMonth() + 1)).slice(-2) + '-' + ('0' + v.getDate()).slice(-2);
+    if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
+    var m = clean(v).match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+    return clean(v);
+  }
+  function parseBku(sheets) {
+    var cari = function (n) { var k = Object.keys(sheets).filter(function (x) { return x.trim().toUpperCase() === n; })[0]; return k && sheets[k]; }, st = cari('TRANSAKSI'), sb = cari('BATCH');
+    if (!st || !sb) return { salah: Object.keys(sheets).some(function (x) { return /^BKU-/i.test(x.trim()); }) ? 'asli' : 'format' };
+    var baca = function (rows, wajib) {
+      var h = (rows[0] || []).map(function (x) { return clean(x).toLowerCase(); }), kurang = wajib.filter(function (w) { return h.indexOf(w) < 0; }); if (kurang.length) throw new Error('Kolom ' + kurang.join(', ') + ' tidak ada.');
+      return rows.slice(1).map(function (r, i) { var o = { _r: i + 2 }; h.forEach(function (k, j) { if (k) o[k] = r[j]; }); return o; });
+    }, n0 = function (v) { if (v === '' || v == null) return 0; if (typeof v === 'number') return v; var x = num(v); return x === null ? NaN : x; };
+    try {
+      return {
+        batch: baca(sb, ['kas', 'batch', 'tanggal', 'uang masuk', 'status']).filter(function (r) { return clean(r.kas) && clean(r.batch); }).map(function (r) { return { kt: clean(r.kas).toUpperCase(), i: n0(r.batch), tgl: tglIso(r.tanggal), masuk: n0(r['uang masuk']), selisih: n0(r['selisih saldo']), st: clean(r.status), ket: clean(r.keterangan) }; }),
+        trx: baca(st, ['kode', 'kas', 'batch', 'tanggal', 'uraian', 'kegiatan', 'akun', 'jumlah']).filter(function (r) { return clean(r.kode) || clean(r.uraian); }).map(function (r) { return { kode: clean(r.kode), kt: clean(r.kas).toUpperCase(), b: n0(r.batch), tgl: tglIso(r.tanggal), n: clean(r.uraian), p: clean(r.penerima), k: clean(r.kegiatan), a: clean(r.akun), v: n0(r.jumlah), ppn: n0(r.ppn), pph: n0(r.pph), c: clean(r.catatan) }; })
+      };
+    } catch (e) { return { salah: 'kolom', pesan: e.message }; }
+  }
+  return { parseBku: parseBku, parseSakti: parseSakti, parseHistoris: parseHistoris, parseRpd: parseRpd, levelOf: levelOf, BULAN: BULAN };
 })();
 if (typeof module !== 'undefined') module.exports = SimonaParser;
